@@ -1,0 +1,8 @@
+streamlit
+google-genai
+pymupdf
+langchain-text-spilitters
+langchain-community
+faiss-cpu
+sentence-transformers
+pandas
