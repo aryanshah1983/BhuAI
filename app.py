@@ -1,3 +1,4 @@
+import time
 import os
 import json
 import re
@@ -57,14 +58,23 @@ def build_knowledge_base():
 
     # Generate embeddings in fast batches using Gemini API
     all_embeddings = []
-    batch_size = 100
+        batch_size = 20
     for i in range(0, len(chunks), batch_size):
         batch = chunks[i:i + batch_size]
-        res = client.models.embed_content(
-            model="gemini-embedding-001",
-            contents=batch,
-            config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
-        )
+        time.sleep(2)
+        for attempt in range(5):
+            try:
+                res = client.models.embed_content(
+                    model="gemini-embedding-001",
+                    contents=batch,
+                    config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
+                )
+                break
+            except Exception as e:
+                if "429" in str(e) and attempt < 4:
+                    time.sleep(60)
+                else:
+                    raise e
         all_embeddings.extend([e.values for e in res.embeddings])
 
     emb_matrix = np.array(all_embeddings, dtype=np.float32)
