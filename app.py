@@ -58,7 +58,7 @@ def build_knowledge_base():
 
     # Generate embeddings in fast batches using Gemini API
     all_embeddings = []
-        batch_size = 20
+    batch_size = 20
     for i in range(0, len(chunks), batch_size):
         batch = chunks[i:i + batch_size]
         time.sleep(2)
