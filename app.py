@@ -248,83 +248,99 @@ if st.session_state.pending_prompt:
 
 if user_query:
     st.session_state.messages.append({"role": "user", "content": user_query})
+    with st.chat_message("user"):
+        st.markdown(user_query)
 
-with st.chat_message("user"):
-st.markdown(user_query)
-with st.chat_message("assistant"):
-with st.spinner("Analyzing query & searching textbooks..."):
-plan = analyze_user_query(user_query, study_mode)
-intent = plan.get("intent", "lookup")
-search_terms = plan.get("search_terms", [user_query])
-all_docs = []
-seen_chunks = set()
-k_per_term = 3 if len(search_terms) > 1 else 4
-for term in search_terms:
-found = search_books(term, emb_matrix, chunks, metadatas, selected_book, top_k=k_per_term)
-for d in found:
-chunk_id = (d["metadata"]["book"], d["metadata"]["page"], d["text"][:50])
-if chunk_id not in seen_chunks:
-seen_chunks.add(chunk_id)
-all_docs.append(d)
-context = "\n\n".join(
-[f"[Source: {d['metadata']['book']}, Page {d['metadata']['page']}]\n{d['text']}" for d in all_docs]
-)
-if grounding_mode == "Strict Textbook Only":
-grounding_rule = """Answer using ONLY the textbook excerpts provided below. Cite [Book Name, Page X] after every fact. If any part of the answer is missing from the excerpts, explicitly state: "Not found in the uploaded geology books." Do NOT use outside knowledge."""
-else:
-grounding_rule = """Prioritize the textbook excerpts provided below and cite [Book Name, Page X] for all facts from the PDFs. If a term or detail is missing from the excerpts, supplement it accurately using standard geological knowledge and clearly tag those supplementary points as [General Geology Knowledge]."""
-if intent == "compare":
-mode_instruction = """The user is comparing or differentiating two or more geological concepts/rocks/minerals/formations.
-1. Start with a clear side-by-side Markdown comparison table contrasting Origin/Petrogenesis, Texture/Fabric, Mineralogy/Composition, and Diagnostic Properties.
-2. Follow with two concise sections: Field / Hand-Specimen Differentiation and Microscopic / Thin-Section Differentiation."""
-elif intent == "quiz":
-mode_instruction = """Generate 3 multiple-choice questions (MCQs) and 2 short viva-voce questions on this topic. Place the correct answers and detailed explanations at the very bottom under '### ✅ Answer Key'."""
-else:
-mode_instruction = """Provide a structured, pinpoint reference answer. If the query is about a specific mineral, rock, fossil, structure, or formation, start with a quick summary bullet list of key attributes (Formula/Composition, Classification, Diagnostic Features), followed by a thorough explanation."""
-recent_history = "\n".join(
-[f"{m['role'].upper()}: {m['content'][:300]}" for m in st.session_state.messages[-4:-1]]
-)
-full_prompt = f"""You are an expert geology reference tutor.
-{grounding_rule}
-{mode_instruction}
-Recent Conversation Context:
-{recent_history}
-Textbook Excerpts:
-{context}
-Current User Question: {user_query}"""
-response = client.models.generate_content(
-model="gemini-2.5-flash",
-contents=full_prompt,
-)
-answer_text = response.text
-st.markdown(answer_text)
-unique_sources = []
-seen_pages = set()
-for d in all_docs:
-page_key = (d["metadata"]["book"], d["metadata"]["page"])
-if page_key not in seen_pages:
-seen_pages.add(page_key)
-unique_sources.append(d["metadata"])
-if len(unique_sources) == 2:
-break
-coords = extract_coordinates(answer_text)
-followups = generate_followups(user_query, answer_text)
-if unique_sources:
-cols = st.columns(len(unique_sources))
-for i, src in enumerate(unique_sources):
-with cols[i]:
-with st.expander(f"📄 Page: {src['book']} (p.{src['page']})", expanded=True):
-img = render_pdf_page(src["book"], src["page"])
-st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
-if coords:
-with st.expander(f"🗺️ Locality Map: {coords['name']}", expanded=True):
-df = pd.DataFrame({"lat": [coords["lat"]], "lon": [coords["lon"]]})
-st.map(df, zoom=5)
-st.session_state.messages.append({
-"role": "assistant",
-"content": answer_text,
-"sources": unique_sources,
-"coords": coords,
-"followups": followups
-})
-st.rerun()
+    with st.chat_message("assistant"):
+        with st.spinner("Analyzing query & searching textbooks..."):
+            plan = analyze_user_query(user_query, study_mode)
+            intent = plan.get("intent", "lookup")
+            search_terms = plan.get("search_terms", [user_query])
+
+            all_docs = []
+            seen_chunks = set()
+            k_per_term = 3 if len(search_terms) > 1 else 4
+
+            for term in search_terms:
+                found = search_books(term, emb_matrix, chunks, metadatas, selected_book, top_k=k_per_term)
+                for d in found:
+                    chunk_id = (d["metadata"]["book"], d["metadata"]["page"], d["text"][:50])
+                    if chunk_id not in seen_chunks:
+                        seen_chunks.add(chunk_id)
+                        all_docs.append(d)
+
+            context = "\n\n".join(
+                [f"[Source: {d['metadata']['book']}, Page {d['metadata']['page']}]\n{d['text']}" for d in all_docs]
+            )
+
+            if grounding_mode == "Strict Textbook Only":
+                grounding_rule = """Answer using ONLY the textbook excerpts provided below. Cite [Book Name, Page X] after every fact. If any part of the answer is missing from the excerpts, explicitly state: "Not found in the uploaded geology books." Do NOT use outside knowledge."""
+            else:
+                grounding_rule = """Prioritize the textbook excerpts provided below and cite [Book Name, Page X] for all facts from the PDFs. If a term or detail is missing from the excerpts, supplement it accurately using standard geological knowledge and clearly tag those supplementary points as [General Geology Knowledge]."""
+
+            if intent == "compare":
+                mode_instruction = """The user is comparing or differentiating two or more geological concepts/rocks/minerals/formations.
+                1. Start with a clear side-by-side Markdown comparison table contrasting Origin/Petrogenesis, Texture/Fabric, Mineralogy/Composition, and Diagnostic Properties.
+                2. Follow with two concise sections: **Field / Hand-Specimen Differentiation** and **Microscopic / Thin-Section Differentiation**."""
+            elif intent == "quiz":
+                mode_instruction = """Generate 3 multiple-choice questions (MCQs) and 2 short viva-voce questions on this topic. Place the correct answers and detailed explanations at the very bottom under '### ✅ Answer Key'."""
+            else:
+                mode_instruction = """Provide a structured, pinpoint reference answer. If the query is about a specific mineral, rock, fossil, structure, or formation, start with a quick summary bullet list of key attributes (Formula/Composition, Classification, Diagnostic Features), followed by a thorough explanation."""
+
+            recent_history = "\n".join(
+                [f"{m['role'].upper()}: {m['content'][:300]}" for m in st.session_state.messages[-4:-1]]
+            )
+
+            full_prompt = f"""You are an expert geology reference tutor.
+            {grounding_rule}
+            {mode_instruction}
+
+            Recent Conversation Context:
+            {recent_history}
+
+            Textbook Excerpts:
+            {context}
+
+            Current User Question: {user_query}"""
+
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=full_prompt,
+            )
+            answer_text = response.text
+            st.markdown(answer_text)
+
+            unique_sources = []
+            seen_pages = set()
+            for d in all_docs:
+                page_key = (d["metadata"]["book"], d["metadata"]["page"])
+                if page_key not in seen_pages:
+                    seen_pages.add(page_key)
+                    unique_sources.append(d["metadata"])
+                if len(unique_sources) == 2:
+                    break
+
+            coords = extract_coordinates(answer_text)
+            followups = generate_followups(user_query, answer_text)
+
+            if unique_sources:
+                cols = st.columns(len(unique_sources))
+                for i, src in enumerate(unique_sources):
+                    with cols[i]:
+                        with st.expander(f"📄 Page: {src['book']} (p.{src['page']})", expanded=True):
+                            img = render_pdf_page(src["book"], src["page"])
+                            st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
+
+            if coords:
+                with st.expander(f"🗺️ Locality Map: {coords['name']}", expanded=True):
+                    df = pd.DataFrame({"lat": [coords["lat"]], "lon": [coords["lon"]]})
+                    st.map(df, zoom=5)
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": answer_text,
+                "sources": unique_sources,
+                "coords": coords,
+                "followups": followups
+            })
+            st.rerun()
