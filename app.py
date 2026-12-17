@@ -168,7 +168,7 @@ with st.spinner("Indexing Geology Knowledge Base..."):
 
 # --- SIDEBAR CONTROLS ---
 with st.sidebar:
-    st.title("🪨 GeoLens Controls")
+    st.title("🪨 BhuAI Controls")
 
     grounding_mode = st.radio(
         "🧠 Knowledge Source:",
@@ -187,7 +187,7 @@ with st.sidebar:
     st.divider()
 
     if st.session_state.messages:
-        notes_text = "# GeoLens AI Study Notes\n\n"
+        notes_text = "#  BhuAI Study Notes\n\n"
         for msg in st.session_state.messages:
             role = "QUESTION" if msg["role"] == "user" else "ANSWER"
             notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
@@ -204,7 +204,7 @@ with st.sidebar:
         st.rerun()
 
 # --- MAIN HEADER ---
-st.title("🪨 GeoLens AI: Interactive Geology Assistant")
+st.title("🪨 BhuAI: The repository of Geological Knowledge")
 st.caption("Ask any question, differentiate rocks/minerals, view textbook diagrams, or generate viva quizzes directly from your PDFs.")
 
 if emb_matrix is None:
