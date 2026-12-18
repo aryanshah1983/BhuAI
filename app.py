@@ -320,7 +320,7 @@ if user_query:
 with st.chat_message("user"):
   st.markdown(user_query)
 with st.chat_message("assistant"):
-with st.spinner("Analyzing query & searching textbooks..."):
+  with st.spinner("Analyzing query & searching textbooks..."):
 plan = analyze_user_query(user_query, study_mode)
 intent = plan.get("intent", "lookup")
 search_terms = plan.get("search_terms", [user_query])
@@ -328,7 +328,7 @@ all_docs = []
 seen_chunks = set()
 k_per_term = 3 if len(search_terms) > 1 else 4
 for term in search_terms:
-found = search_books(term, emb_matrix, chunks, metadatas, selected_book, top_k=k_per_term)
+  found = search_books(term, emb_matrix, chunks, metadatas, selected_book, top_k=k_per_term)
 for d in found:
 chunk_id = (d["metadata"]["book"], d["metadata"]["page"], d["text"][:50])
 if chunk_id not in seen_chunks:
