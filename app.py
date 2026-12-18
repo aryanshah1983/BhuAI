@@ -313,12 +313,12 @@ st.rerun()
 
 user_query = st.chat_input("Ask anything, compare two terms (e.g., 'Granite vs Gneiss'), or request a quiz...")
 if st.session_state.pending_prompt:
-user_query = st.session_state.pending_prompt
+  user_query = st.session_state.pending_prompt
 st.session_state.pending_prompt = None
 if user_query:
-st.session_state.messages.append({"role": "user", "content": user_query})
+  st.session_state.messages.append({"role": "user", "content": user_query})
 with st.chat_message("user"):
-st.markdown(user_query)
+  st.markdown(user_query)
 with st.chat_message("assistant"):
 with st.spinner("Analyzing query & searching textbooks..."):
 plan = analyze_user_query(user_query, study_mode)
