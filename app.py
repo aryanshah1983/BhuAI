@@ -305,8 +305,8 @@ if idx == len(st.session_state.messages) - 1 and message.get("followups"):
  st.markdown("Explore deeper:")
 f_cols = st.columns(len(message["followups"]))
 for f_idx, f_text in enumerate(message["followups"]):
-if f_cols[f_idx].button(f_text, key=f"fup_{idx}_{f_idx}", use_container_width=True):
-st.session_state.pending_prompt = f_text
+  if f_cols[f_idx].button(f_text, key=f"fup_{idx}_{f_idx}", use_container_width=True):
+    st.session_state.pending_prompt = f_text
 st.rerun()
 
 #--- HANDLE USER INPUT ---
