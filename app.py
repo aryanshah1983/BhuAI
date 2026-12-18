@@ -279,7 +279,7 @@ st.rerun()
 st.title("🪨 BhuAI: The repository of Geological Knowledge")
 st.caption("Ask any question, differentiate rocks/minerals, view textbook diagrams, or generate viva quizzes directly from your PDFs.")
 if emb_matrix is None:
-st.warning("⚠️ No searchable PDF books found! Upload searchable PDF files into your GitHub books/ folder to get started.")
+  st.warning("⚠️ No searchable PDF books found! Upload searchable PDF files into your GitHub books/ folder to get started.")
 st.stop()
 
 #--- DISPLAY CHAT HISTORY ---
