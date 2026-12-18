@@ -369,9 +369,9 @@ st.markdown(answer_text)
 unique_sources = []
 seen_pages = set()
 for d in all_docs:
-page_key = (d["metadata"]["book"], d["metadata"]["page"])
+  page_key = (d["metadata"]["book"], d["metadata"]["page"])
 if page_key not in seen_pages:
-seen_pages.add(page_key)
+  seen_pages.add(page_key)
 unique_sources.append(d["metadata"])
 if len(unique_sources) == 2:
 break
