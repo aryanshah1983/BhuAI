@@ -286,7 +286,7 @@ st.stop()
 
 for idx, message in enumerate(st.session_state.messages):
   with st.chat_message(message["role"]):
-st.markdown(message["content"])
+  st.markdown(message["content"])
 if message["role"] == "assistant":
 sources = message.get("sources", [])
 if sources:
