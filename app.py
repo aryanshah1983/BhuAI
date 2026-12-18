@@ -299,10 +299,10 @@ st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width
 if message.get("coords"):
   c = message["coords"]
 with st.expander(f"🗺️ Locality Map: {c['name']}"):
-df = pd.DataFrame({"lat": [c["lat"]], "lon": [c["lon"]]})
+  df = pd.DataFrame({"lat": [c["lat"]], "lon": [c["lon"]]})
 st.map(df, zoom=5)
 if idx == len(st.session_state.messages) - 1 and message.get("followups"):
-st.markdown("Explore deeper:")
+ st.markdown("Explore deeper:")
 f_cols = st.columns(len(message["followups"]))
 for f_idx, f_text in enumerate(message["followups"]):
 if f_cols[f_idx].button(f_text, key=f"fup_{idx}_{f_idx}", use_container_width=True):
