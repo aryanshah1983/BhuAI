@@ -261,7 +261,7 @@ with st.sidebar:
     if st.session_state.messages:
       notes_text = chr(35) + " BhuAI Study Notes\n\n"
 for msg in st.session_state.messages:
-role = "QUESTION" if msg["role"] == "user" else "ANSWER"
+  role = "QUESTION" if msg["role"] == "user" else "ANSWER"
 notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
 st.download_button(
 label="📥 Download Study Notes (.md)",
@@ -274,7 +274,7 @@ if st.button("🗑️ Clear Chat History", use_container_width=True):
 st.session_state.messages = []
 st.rerun()
 
---- MAIN HEADER ---
+#--- MAIN HEADER ---
 
 st.title("🪨 BhuAI: The repository of Geological Knowledge")
 st.caption("Ask any question, differentiate rocks/minerals, view textbook diagrams, or generate viva quizzes directly from your PDFs.")
@@ -282,7 +282,7 @@ if emb_matrix is None:
 st.warning("⚠️ No searchable PDF books found! Upload searchable PDF files into your GitHub books/ folder to get started.")
 st.stop()
 
---- DISPLAY CHAT HISTORY ---
+#--- DISPLAY CHAT HISTORY ---
 
 for idx, message in enumerate(st.session_state.messages):
 with st.chat_message(message["role"]):
@@ -309,7 +309,7 @@ if f_cols[f_idx].button(f_text, key=f"fup_{idx}_{f_idx}", use_container_width=Tr
 st.session_state.pending_prompt = f_text
 st.rerun()
 
---- HANDLE USER INPUT ---
+#--- HANDLE USER INPUT ---
 
 user_query = st.chat_input("Ask anything, compare two terms (e.g., 'Granite vs Gneiss'), or request a quiz...")
 if st.session_state.pending_prompt:
