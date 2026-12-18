@@ -261,7 +261,7 @@ with st.sidebar:
         for msg in st.session_state.messages:
             role = "QUESTION" if msg["role"] == "user" else "ANSWER"
             notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
-                    st.download_button(
+    st.download_button(
             label="📥 Download Study Notes (.md)",
             data=notes_text,
             file_name="bhuai_study_notes.md",
