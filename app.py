@@ -330,17 +330,17 @@ k_per_term = 3 if len(search_terms) > 1 else 4
 for term in search_terms:
   found = search_books(term, emb_matrix, chunks, metadatas, selected_book, top_k=k_per_term)
 for d in found:
-chunk_id = (d["metadata"]["book"], d["metadata"]["page"], d["text"][:50])
+  chunk_id = (d["metadata"]["book"], d["metadata"]["page"], d["text"][:50])
 if chunk_id not in seen_chunks:
-seen_chunks.add(chunk_id)
+  seen_chunks.add(chunk_id)
 all_docs.append(d)
 context = "\n\n".join(
 [f"[Source: {d['metadata']['book']}, Page {d['metadata']['page']}]\n{d['text']}" for d in all_docs]
 )
 if grounding_mode == "Strict Textbook Only":
-grounding_rule = """Answer using ONLY the textbook excerpts provided below. Cite [Book Name, Page X] after every fact. If any part of the answer is missing from the excerpts, explicitly state: "Not found in the uploaded geology books." Do NOT use outside knowledge."""
+  grounding_rule = """Answer using ONLY the textbook excerpts provided below. Cite [Book Name, Page X] after every fact. If any part of the answer is missing from the excerpts, explicitly state: "Not found in the uploaded geology books." Do NOT use outside knowledge."""
 else:
-grounding_rule = """Prioritize the textbook excerpts provided below and cite [Book Name, Page X] for all facts from the PDFs. If a term or detail is missing from the excerpts, supplement it accurately using standard geological knowledge and clearly tag those supplementary points as [General Geology Knowledge]."""
+  grounding_rule = """Prioritize the textbook excerpts provided below and cite [Book Name, Page X] for all facts from the PDFs. If a term or detail is missing from the excerpts, supplement it accurately using standard geological knowledge and clearly tag those supplementary points as [General Geology Knowledge]."""
 if intent == "compare":
 mode_instruction = """The user is comparing or differentiating two or more geological concepts/rocks/minerals/formations.
 1. Start with a clear side-by-side Markdown comparison table contrasting Origin/Petrogenesis, Texture/Fabric, Mineralogy/Composition, and Diagnostic Properties.
