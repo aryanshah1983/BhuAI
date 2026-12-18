@@ -380,7 +380,7 @@ followups = generate_followups(user_query, answer_text)
 if unique_sources:
   cols = st.columns(len(unique_sources))
 for i, src in enumerate(unique_sources):
-with cols[i]:
+  with cols[i]:
 with st.expander(f"📄 Page: {src['book']} (p.{src['page']})", expanded=True):
 img = render_pdf_page(src["book"], src["page"])
 st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
