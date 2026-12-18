@@ -321,7 +321,7 @@ with st.chat_message("user"):
   st.markdown(user_query)
 with st.chat_message("assistant"):
   with st.spinner("Analyzing query & searching textbooks..."):
-plan = analyze_user_query(user_query, study_mode)
+   plan = analyze_user_query(user_query, study_mode)
 intent = plan.get("intent", "lookup")
 search_terms = plan.get("search_terms", [user_query])
 all_docs = []
