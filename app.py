@@ -382,11 +382,11 @@ if unique_sources:
 for i, src in enumerate(unique_sources):
   with cols[i]:
    with st.expander(f"📄 Page: {src['book']} (p.{src['page']})", expanded=True):
-img = render_pdf_page(src["book"], src["page"])
+     img = render_pdf_page(src["book"], src["page"])
 st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
 if coords:
-with st.expander(f"🗺️ Locality Map: {coords['name']}", expanded=True):
-df = pd.DataFrame({"lat": [coords["lat"]], "lon": [coords["lon"]]})
+  with st.expander(f"🗺️ Locality Map: {coords['name']}", expanded=True):
+   df = pd.DataFrame({"lat": [coords["lat"]], "lon": [coords["lon"]]})
 st.map(df, zoom=5)
 st.session_state.messages.append({
 "role": "assistant",
