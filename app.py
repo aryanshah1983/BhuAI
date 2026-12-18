@@ -374,7 +374,7 @@ if page_key not in seen_pages:
   seen_pages.add(page_key)
 unique_sources.append(d["metadata"])
 if len(unique_sources) == 2:
-break
+ break
 coords = extract_coordinates(answer_text)
 followups = generate_followups(user_query, answer_text)
 if unique_sources:
