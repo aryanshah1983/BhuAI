@@ -290,7 +290,7 @@ for idx, message in enumerate(st.session_state.messages):
 if message["role"] == "assistant":
  sources = message.get("sources", [])
 if sources:
-cols = st.columns(len(sources))
+ cols = st.columns(len(sources))
 for i, src in enumerate(sources):
 with cols[i]:
 with st.expander(f"📄 Page: {src['book']} (p.{src['page']})"):
