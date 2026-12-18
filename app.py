@@ -1,6 +1,7 @@
 import os
 import json
 import re
+import time
 import fitz  # PyMuPDF
 import numpy as np
 import pandas as pd
@@ -9,7 +10,7 @@ from google import genai
 from google.genai import types
 
 # --- PAGE CONFIG ---
-st.set_page_config(page_title="BhuAI | The repository of Geological Knowledge", page_icon="🪨", layout="wide")
+st.set_page_config(page_title="BhuAI | Geology Reference & Study Hub", page_icon="🪨", layout="wide")
 
 # --- INITIALIZE GEMINI CLIENT ---
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
@@ -20,7 +21,11 @@ if "messages" not in st.session_state:
 if "pending_prompt" not in st.session_state:
     st.session_state.pending_prompt = None
 
-def split_text(text, chunk_size=1000, overlap=150):
+CACHE_NPZ = "kb_cache.npz"
+CACHE_META = "kb_meta.json"
+PARTIAL_NPZ = "kb_partial.npz"
+
+def split_text(text, chunk_size=1200, overlap=150):
     chunks = []
     start = 0
     while start < len(text):
@@ -29,47 +34,116 @@ def split_text(text, chunk_size=1000, overlap=150):
         start += chunk_size - overlap
     return chunks
 
-# --- BUILD & CACHE VECTOR DATABASE ---
-@st.cache_resource
-def build_knowledge_base():
-    chunks = []
-    metadatas = []
-    book_list = []
-
+def get_books_signature():
     if not os.path.exists("books"):
         os.makedirs("books")
+    files = sorted([f for f in os.listdir("books") if f.lower().endswith(".pdf")])
+    return [(f, os.path.getsize(os.path.join("books", f))) for f in files]
 
-    for filename in sorted(os.listdir("books")):
-        if filename.lower().endswith(".pdf"):
-            book_list.append(filename)
-            filepath = os.path.join("books", filename)
-            doc = fitz.open(filepath)
-            for page_num in range(len(doc)):
-                content = doc[page_num].get_text("text")
-                if content.strip():
-                    for chunk in split_text(content):
-                        chunks.append(chunk)
-                        metadatas.append({"book": filename, "page": page_num + 1})
-            doc.close()
+# --- BUILD & DISK-CACHE VECTOR DATABASE ---
+@st.cache_resource
+def build_knowledge_base():
+    sig = get_books_signature()
+    book_list = [f[0] for f in sig]
+
+    if not book_list:
+        return None, [], [], []
+
+    # 1. Load instantly from permanent cache if books haven't changed
+    if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
+        try:
+            with open(CACHE_META, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+            if saved.get("signature") == [list(x) for x in sig]:
+                data = np.load(CACHE_NPZ)
+                return data["embeddings"], saved["chunks"], saved["metadatas"], book_list
+        except Exception:
+            pass
+
+    # 2. Extract text chunks from PDFs
+    chunks = []
+    metadatas = []
+    for filename in book_list:
+        filepath = os.path.join("books", filename)
+        doc = fitz.open(filepath)
+        for page_num in range(len(doc)):
+            content = doc[page_num].get_text("text")
+            if content.strip():
+                for chunk in split_text(content):
+                    chunks.append(chunk)
+                    metadatas.append({"book": filename, "page": page_num + 1})
+        doc.close()
 
     if not chunks:
-        return None, [], []
+        return None, [], [], []
 
-    # Generate embeddings in fast batches using Gemini API
+    # 3. Resume from partial checkpoint if interrupted earlier
     all_embeddings = []
-    batch_size = 100
-    for i in range(0, len(chunks), batch_size):
+    if os.path.exists(PARTIAL_NPZ):
+        try:
+            pdata = np.load(PARTIAL_NPZ)
+            if int(pdata["total"]) == len(chunks):
+                all_embeddings = list(pdata["embeddings"])
+        except Exception:
+            all_embeddings = []
+
+    progress_bar = st.progress(len(all_embeddings) / len(chunks))
+    status_text = st.empty()
+
+    # 4. Embed in safe, small batches with pacing & backoff
+    batch_size = 25
+    start_idx = len(all_embeddings)
+
+    for i in range(start_idx, len(chunks), batch_size):
         batch = chunks[i:i + batch_size]
-        res = client.models.embed_content(
-            model="gemini-embedding-001",
-            contents=batch,
-            config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
-        )
-        all_embeddings.extend([e.values for e in res.embeddings])
+        status_text.caption(f"Indexing textbook chunks ({min(i + batch_size, len(chunks))}/{len(chunks)})...")
+
+        for attempt in range(5):
+            try:
+                res = client.models.embed_content(
+                    model="gemini-embedding-001",
+                    contents=batch,
+                    config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
+                )
+                all_embeddings.extend([e.values for e in res.embeddings])
+                break
+            except Exception as e:
+                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                    wait_sec = 15 * (attempt + 1)
+                    status_text.warning(f"API rate limit hit — pausing {wait_sec}s before resuming ({i}/{len(chunks)})...")
+                    time.sleep(wait_sec)
+                else:
+                    raise e
+
+        # Save partial progress every 100 chunks
+        if len(all_embeddings) % 100 == 0 or len(all_embeddings) == len(chunks):
+            np.savez_compressed(
+                PARTIAL_NPZ,
+                embeddings=np.array(all_embeddings, dtype=np.float32),
+                total=np.array(len(chunks))
+            )
+
+        progress_bar.progress(len(all_embeddings) / len(chunks))
+        time.sleep(2.0)  # Gentle pacing to stay under free-tier RPM limits
 
     emb_matrix = np.array(all_embeddings, dtype=np.float32)
     norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
     emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
+
+    # 5. Save final permanent cache to disk
+    np.savez_compressed(CACHE_NPZ, embeddings=emb_matrix)
+    with open(CACHE_META, "w", encoding="utf-8") as f:
+        json.dump({
+            "signature": [list(x) for x in sig],
+            "chunks": chunks,
+            "metadatas": metadatas
+        }, f)
+
+    if os.path.exists(PARTIAL_NPZ):
+        os.remove(PARTIAL_NPZ)
+
+    progress_bar.empty()
+    status_text.empty()
     return emb_matrix, chunks, metadatas, book_list
 
 def search_books(query, emb_matrix, chunks, metadatas, selected_book="All Textbooks", top_k=4):
@@ -100,7 +174,7 @@ def analyze_user_query(query, selected_mode):
     
     Return ONLY a valid JSON object with:
     - "intent": "compare" if comparing two or more items (e.g. 'vs', 'differentiate', 'difference', 'bw', or if UI mode is Compare), "quiz" if asking for questions/test (or if UI mode is Quiz), otherwise "lookup".
-    - "search_terms": a list of 1 to 3 distinct search queries to retrieve the best textbook pages. (If comparing Granite and Gneiss, output ["Granite texture mineral composition", "Gneiss foliation texture metamorphic"])."""
+    - "search_terms": a list of 1 to 3 distinct search queries to retrieve the best textbook pages."""
 
     try:
         res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
@@ -159,12 +233,8 @@ def generate_followups(query, answer_text):
     return []
 
 # --- LOAD DATABASE ---
-with st.spinner("Indexing Geology Knowledge Base..."):
-    res_db = build_knowledge_base()
-    if res_db[0] is None:
-        emb_matrix, chunks, metadatas, available_books = None, [], [], []
-    else:
-        emb_matrix, chunks, metadatas, available_books = res_db
+with st.spinner("Loading BhuAI Knowledge Base..."):
+    emb_matrix, chunks, metadatas, available_books = build_knowledge_base()
 
 # --- SIDEBAR CONTROLS ---
 with st.sidebar:
@@ -187,14 +257,14 @@ with st.sidebar:
     st.divider()
 
     if st.session_state.messages:
-        notes_text = "#  BhuAI Study Notes\n\n"
+        notes_text = "# BhuAI Study Notes\n\n"
         for msg in st.session_state.messages:
             role = "QUESTION" if msg["role"] == "user" else "ANSWER"
             notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
-        st.download_button(
+    st.download_button(
             label="📥 Download Study Notes (.md)",
             data=notes_text,
-            file_name="geology_study_notes.md",
+            file_name="bhuai_study_notes.md",
             mime="text/markdown",
             use_container_width=True
         )
@@ -204,7 +274,7 @@ with st.sidebar:
         st.rerun()
 
 # --- MAIN HEADER ---
-st.title("🪨 BhuAI: The repository of Geological Knowledge")
+st.title("🪨 BhuAI: Interactive Geology Assistant")
 st.caption("Ask any question, differentiate rocks/minerals, view textbook diagrams, or generate viva quizzes directly from your PDFs.")
 
 if emb_matrix is None:
@@ -280,8 +350,8 @@ if user_query:
 
             if intent == "compare":
                 mode_instruction = """The user is comparing or differentiating two or more geological concepts/rocks/minerals/formations.
-                1. Start with a clear side-by-side Markdown comparison table contrasting Origin/Petrogenesis, Texture/Fabric, Mineralogy/Composition, and Diagnostic Properties.
-                2. Follow with two concise sections: **Field / Hand-Specimen Differentiation** and **Microscopic / Thin-Section Differentiation**."""
+1. Start with a clear side-by-side Markdown comparison table contrasting Origin/Petrogenesis, Texture/Fabric, Mineralogy/Composition, and Diagnostic Properties.
+2. Follow with two concise sections: **Field / Hand-Specimen Differentiation** and **Microscopic / Thin-Section Differentiation**."""
             elif intent == "quiz":
                 mode_instruction = """Generate 3 multiple-choice questions (MCQs) and 2 short viva-voce questions on this topic. Place the correct answers and detailed explanations at the very bottom under '### ✅ Answer Key'."""
             else:
@@ -292,16 +362,16 @@ if user_query:
             )
 
             full_prompt = f"""You are an expert geology reference tutor.
-            {grounding_rule}
-            {mode_instruction}
+{grounding_rule}
+{mode_instruction}
 
-            Recent Conversation Context:
-            {recent_history}
+Recent Conversation Context:
+{recent_history}
 
-            Textbook Excerpts:
-            {context}
+Textbook Excerpts:
+{context}
 
-            Current User Question: {user_query}"""
+Current User Question: {user_query}"""
 
             response = client.models.generate_content(
                 model="gemini-2.5-flash",
@@ -344,3 +414,5 @@ if user_query:
                 "followups": followups
             })
             st.rerun()
+
+        
