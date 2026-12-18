@@ -292,7 +292,7 @@ if message["role"] == "assistant":
 if sources:
  cols = st.columns(len(sources))
 for i, src in enumerate(sources):
-with cols[i]:
+ with cols[i]:
 with st.expander(f"📄 Page: {src['book']} (p.{src['page']})"):
 img = render_pdf_page(src["book"], src["page"])
 st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
