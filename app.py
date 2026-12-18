@@ -288,7 +288,7 @@ for idx, message in enumerate(st.session_state.messages):
   with st.chat_message(message["role"]):
    st.markdown(message["content"])
 if message["role"] == "assistant":
-sources = message.get("sources", [])
+ sources = message.get("sources", [])
 if sources:
 cols = st.columns(len(sources))
 for i, src in enumerate(sources):
