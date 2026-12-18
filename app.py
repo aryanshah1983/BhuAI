@@ -370,10 +370,10 @@ unique_sources = []
 seen_pages = set()
 for d in all_docs:
     page_key = (d["metadata"]["book"], d["metadata"]["page"])
-        if page_key not in seen_pages:
+    if page_key not in seen_pages:
                     seen_pages.add(page_key)
                     unique_sources.append(d["metadata"])
-        if len(unique_sources) == 2:
+    if len(unique_sources) == 2:
           break
 
 coords = extract_coordinates(answer_text)
