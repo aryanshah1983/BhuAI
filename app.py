@@ -271,7 +271,7 @@ mime="text/markdown",
 use_container_width=True
 )
 if st.button("🗑️ Clear Chat History", use_container_width=True):
-st.session_state.messages = []
+  st.session_state.messages = []
 st.rerun()
 
 --- MAIN HEADER ---
