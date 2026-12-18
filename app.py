@@ -285,7 +285,7 @@ st.stop()
 #--- DISPLAY CHAT HISTORY ---
 
 for idx, message in enumerate(st.session_state.messages):
-with st.chat_message(message["role"]):
+  with st.chat_message(message["role"]):
 st.markdown(message["content"])
 if message["role"] == "assistant":
 sources = message.get("sources", [])
