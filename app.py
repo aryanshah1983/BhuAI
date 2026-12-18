@@ -297,7 +297,7 @@ for i, src in enumerate(sources):
     img = render_pdf_page(src["book"], src["page"])
 st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
 if message.get("coords"):
-c = message["coords"]
+  c = message["coords"]
 with st.expander(f"🗺️ Locality Map: {c['name']}"):
 df = pd.DataFrame({"lat": [c["lat"]], "lon": [c["lon"]]})
 st.map(df, zoom=5)
