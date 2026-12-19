@@ -91,7 +91,7 @@ def build_knowledge_base():
     status_text = st.empty()
 
     # 4. Embed in safe, small batches with pacing & backoff
-    batch_size = 25
+    batch_size = 100
     start_idx = len(all_embeddings)
 
     for i in range(start_idx, len(chunks), batch_size):
@@ -124,7 +124,7 @@ def build_knowledge_base():
             )
 
         progress_bar.progress(len(all_embeddings) / len(chunks))
-        time.sleep(2.0)  # Gentle pacing to stay under free-tier RPM limits
+        time.sleep(4.0)  # Gentle pacing to stay under free-tier RPM limits
 
     emb_matrix = np.array(all_embeddings, dtype=np.float32)
     norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
