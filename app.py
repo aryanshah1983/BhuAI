@@ -238,6 +238,26 @@ with st.spinner("Loading BhuAI Knowledge Base..."):
 
 # --- SIDEBAR CONTROLS ---
 with st.sidebar:
+    st.divider()
+    st.subheader("💾 Save Knowledge Base Cache")
+    if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
+        with open("kb_cache.npz", "rb") as f:
+            st.download_button(
+                label="⬇️ Download kb_cache.npz",
+                data=f,
+                file_name="kb_cache.npz",
+                mime="application/octet-stream"
+            )
+        with open("kb_meta.json", "rb") as f:
+            st.download_button(
+                label="⬇️ Download kb_meta.json",
+                data=f,
+                file_name="kb_meta.json",
+                mime="application/json"
+            )
+    else:
+        st.caption("Cache files will appear here once indexing finishes.")
+
     st.title("🪨 BhuAI Controls")
 
     grounding_mode = st.radio(
@@ -257,17 +277,19 @@ with st.sidebar:
     st.divider()
 
     if st.session_state.messages:
-        notes_text = "# BhuAI Study Notes\n\n"
+        notes_text = "# BhuAI Geology Study Notes\n\n"
         for msg in st.session_state.messages:
             role = "QUESTION" if msg["role"] == "user" else "ANSWER"
             notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
-    st.download_button(
+
+        st.download_button(
             label="📥 Download Study Notes (.md)",
             data=notes_text,
-            file_name="bhuai_study_notes.md",
+            file_name="geology_study_notes.md",
             mime="text/markdown",
             use_container_width=True
         )
+
 
     if st.button("🗑️ Clear Chat History", use_container_width=True):
         st.session_state.messages = []
@@ -374,7 +396,7 @@ Textbook Excerpts:
 Current User Question: {user_query}"""
 
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.5-flash-lite",
                 contents=full_prompt,
             )
             answer_text = response.text
