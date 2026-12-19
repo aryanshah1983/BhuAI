@@ -276,18 +276,20 @@ with st.sidebar:
 
     st.divider()
 
-    if st.session_state.messages:
-        notes_text = "# BhuAI Study Notes\n\n"
+      if st.session_state.messages:
+        notes_text = "# BhuAI Geology Study Notes\n\n"
         for msg in st.session_state.messages:
             role = "QUESTION" if msg["role"] == "user" else "ANSWER"
             notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
-    st.download_button(
+
+        st.download_button(
             label="📥 Download Study Notes (.md)",
             data=notes_text,
-            file_name="bhuai_study_notes.md",
+            file_name="geology_study_notes.md",
             mime="text/markdown",
             use_container_width=True
         )
+
 
     if st.button("🗑️ Clear Chat History", use_container_width=True):
         st.session_state.messages = []
