@@ -65,7 +65,12 @@ def build_knowledge_base():
     metadatas = []
     for filename in book_list:
         filepath = os.path.join("books", filename)
-        doc = fitz.open(filepath)
+        try:
+            doc = fitz.open(filepath)
+        except Exception as e:
+            st.warning(f"Skipping unreadable PDF: {os.path.basename(filepath)} ({e})")
+            continue
+
         for page_num in range(len(doc)):
             content = doc[page_num].get_text("text")
             if content.strip():
