@@ -276,7 +276,7 @@ with st.sidebar:
 
     st.divider()
 
-      if st.session_state.messages:
+    if st.session_state.messages:
         notes_text = "# BhuAI Geology Study Notes\n\n"
         for msg in st.session_state.messages:
             role = "QUESTION" if msg["role"] == "user" else "ANSWER"
