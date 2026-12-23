@@ -248,7 +248,7 @@ with st.spinner("Loading BhuAI Knowledge Base..."):
 # --- SIDEBAR CONTROLS ---
 with st.sidebar:
        st.title("🪨 BhuAI Controls")
-    grounding_mode = st.radio(
+       grounding_mode = st.radio(
         "🧠 Knowledge Source:",
         ["Strict Textbook Only", "Textbook + General Geology"],
         help="Strict mode only uses your uploaded PDFs. Hybrid mode uses your PDFs first and supplements missing details with general geology knowledge."
