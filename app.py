@@ -9,8 +9,12 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-# --- PAGE CONFIG ---
-st.set_page_config(page_title="BhuAI | Geology Reference & Study Hub", page_icon="🪨", layout="wide")
+st.set_page_config(
+    page_title="BhuAI",
+    page_icon="logo.png",
+    layout="wide"
+)
+st.logo("logo.png")
 
 # --- INITIALIZE GEMINI CLIENT ---
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
