@@ -247,28 +247,7 @@ with st.spinner("Loading BhuAI Knowledge Base..."):
 
 # --- SIDEBAR CONTROLS ---
 with st.sidebar:
-    st.divider()
-    st.subheader("💾 Save Knowledge Base Cache")
-    if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
-        with open("kb_cache.npz", "rb") as f:
-            st.download_button(
-                label="⬇️ Download kb_cache.npz",
-                data=f,
-                file_name="kb_cache.npz",
-                mime="application/octet-stream"
-            )
-        with open("kb_meta.json", "rb") as f:
-            st.download_button(
-                label="⬇️ Download kb_meta.json",
-                data=f,
-                file_name="kb_meta.json",
-                mime="application/json"
-            )
-    else:
-        st.caption("Cache files will appear here once indexing finishes.")
-
-    st.title("🪨 BhuAI Controls")
-
+       st.title("🪨 BhuAI Controls")
     grounding_mode = st.radio(
         "🧠 Knowledge Source:",
         ["Strict Textbook Only", "Textbook + General Geology"],
