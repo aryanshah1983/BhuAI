@@ -256,8 +256,8 @@ with st.sidebar:
         help="Strict mode only uses your uploaded PDFs. Hybrid mode uses your PDFs first and supplements missing details with general geology knowledge."
     )
 
-        book_options = ["All Textbooks"] + available_books
-        selected_book = st.selectbox("📚 Filter by Book:", book_options)
+book_options = ["All Textbooks"] + available_books
+selected_book = st.selectbox("📚 Filter by Book:", book_options)
 
     study_mode = st.radio(
         "🎯 Response Style:",
