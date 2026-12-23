@@ -264,7 +264,7 @@ study_mode = st.radio(
         ["Auto-Detect (Smart)", "Pinpoint Lookup & Card", "Compare & Contrast Table", "Exam & Viva Quiz Mode"]
     )
 
-    st.divider()
+st.divider()
 
     if st.session_state.messages:
         notes_text = "# BhuAI Geology Study Notes\n\n"
