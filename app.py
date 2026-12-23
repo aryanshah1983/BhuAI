@@ -263,7 +263,7 @@ with st.sidebar:
         options=["All Textbooks"] + available_books
     )
 
-    response_style = st.radio(
+       study_mode = st.radio(
         "🎯 Response Style:",
         options=[
             "Auto-Detect (Smart)",
@@ -273,6 +273,7 @@ with st.sidebar:
         ],
         index=0
     )
+
 
     st.divider()
     if st.button("🗑️ Clear Chat History", use_container_width=True):
