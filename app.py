@@ -281,7 +281,7 @@ if st.session_state.messages:
         )
 
 
-    if st.button("🗑️ Clear Chat History", use_container_width=True):
+if st.button("🗑️ Clear Chat History", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
 
