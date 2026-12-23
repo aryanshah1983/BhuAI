@@ -248,20 +248,30 @@ with st.spinner("Loading BhuAI Knowledge Base..."):
     emb_matrix, chunks, metadatas, available_books = build_knowledge_base()
 
 # --- SIDEBAR CONTROLS ---
-# --- SIDEBAR CONTROLS ---
 with st.sidebar:
     st.title("🪨 BhuAI Controls")
 
     grounding_mode = st.radio(
-        ...
+        "🧠 Knowledge Source:",
+        options=["Strict Textbook Only", "Textbook + General Geology"],
+        index=0,
+        help="Strict mode answers ONLY from your uploaded PDFs."
     )
 
     selected_book = st.selectbox(
-        ...
+        "📚 Filter by Book:",
+        options=["All Textbooks"] + available_books
     )
 
     response_style = st.radio(
-        ...
+        "🎯 Response Style:",
+        options=[
+            "Auto-Detect (Smart)",
+            "Pinpoint Lookup & Card",
+            "Compare & Contrast Table",
+            "Exam & Viva Quiz Mode"
+        ],
+        index=0
     )
 
     st.divider()
