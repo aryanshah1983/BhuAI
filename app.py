@@ -248,44 +248,28 @@ with st.spinner("Loading BhuAI Knowledge Base..."):
     emb_matrix, chunks, metadatas, available_books = build_knowledge_base()
 
 # --- SIDEBAR CONTROLS ---
+# --- SIDEBAR CONTROLS ---
 with st.sidebar:
-       st.title("🪨 BhuAI Controls")
-       grounding_mode = st.radio(
-        "🧠 Knowledge Source:",
-        ["Strict Textbook Only", "Textbook + General Geology"],
-        help="Strict mode only uses your uploaded PDFs. Hybrid mode uses your PDFs first and supplements missing details with general geology knowledge."
+    st.title("🪨 BhuAI Controls")
+
+    grounding_mode = st.radio(
+        ...
     )
 
-book_options = ["All Textbooks"] + available_books
-selected_book = st.selectbox("📚 Filter by Book:", book_options)
-
-study_mode = st.radio(
-        "🎯 Response Style:",
-        ["Auto-Detect (Smart)", "Pinpoint Lookup & Card", "Compare & Contrast Table", "Exam & Viva Quiz Mode"]
+    selected_book = st.selectbox(
+        ...
     )
 
-st.divider()
+    response_style = st.radio(
+        ...
+    )
 
-if st.session_state.messages:
-        notes_text = "# BhuAI Geology Study Notes\n\n"
-        for msg in st.session_state.messages:
-            role = "QUESTION" if msg["role"] == "user" else "ANSWER"
-            notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
-
-        st.download_button(
-            label="📥 Download Study Notes (.md)",
-            data=notes_text,
-            file_name="geology_study_notes.md",
-            mime="text/markdown",
-            use_container_width=True
-        )
-
-
-if st.button("🗑️ Clear Chat History", use_container_width=True):
+    st.divider()
+    if st.button("🗑️ Clear Chat History", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
 
-# --- MAIN HEADER ---
+# --- MAIN PAGE (0 spaces at left margin) ---
 st.title("🪨 BhuAI: Interactive Geology Assistant")
 st.caption("Ask any question, differentiate rocks/minerals, view textbook diagrams, or generate viva quizzes directly from your PDFs.")
 
