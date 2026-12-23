@@ -259,7 +259,7 @@ with st.sidebar:
 book_options = ["All Textbooks"] + available_books
 selected_book = st.selectbox("📚 Filter by Book:", book_options)
 
-    study_mode = st.radio(
+study_mode = st.radio(
         "🎯 Response Style:",
         ["Auto-Detect (Smart)", "Pinpoint Lookup & Card", "Compare & Contrast Table", "Exam & Viva Quiz Mode"]
     )
