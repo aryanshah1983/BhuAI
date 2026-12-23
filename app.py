@@ -15,7 +15,7 @@ st.set_page_config(
     layout="wide"
 )
 if os.path.exists("Logo.png"):
-    st.logo("logo.png")
+    st.logo("Logo.png")
 # --- INITIALIZE GEMINI CLIENT ---
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
 
