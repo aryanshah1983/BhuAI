@@ -263,7 +263,7 @@ with st.sidebar:
         options=["All Textbooks"] + available_books
     )
 
-       study_mode = st.radio(
+    study_mode = st.radio(
         "🎯 Response Style:",
         options=[
             "Auto-Detect (Smart)",
