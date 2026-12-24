@@ -260,7 +260,7 @@ with st.sidebar:
 
     selected_book = st.selectbox(
         "📚 Filter by Book:",
-        options=["All Textbooks"] + available_books
+        options=["All Textbooks"] 
     )
 
     study_mode = st.radio(
