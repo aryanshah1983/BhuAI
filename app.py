@@ -282,7 +282,7 @@ with st.sidebar:
 
 # --- MAIN PAGE (0 spaces at left margin) ---
 st.title("🪨 BhuAI: Interactive Geology Assistant")
-st.caption("Ask any question, differentiate rocks/minerals, view textbook diagrams, or generate viva quizzes directly from your PDFs.")
+st.caption("Ask anything ... Answers straight from the reference books")
 
 if emb_matrix is None:
     st.warning("⚠️ No searchable PDF books found! Upload searchable PDF files into your GitHub `books/` folder to get started.")
