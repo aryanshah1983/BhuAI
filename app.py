@@ -318,7 +318,7 @@ for idx, message in enumerate(st.session_state.messages):
                         st.rerun()
 
 # --- HANDLE USER INPUT ---
-user_query = st.chat_input("Ask anything, compare two terms (e.g., 'Granite vs Gneiss'), or request a quiz...")
+user_query = st.chat_input("Ask anything in Geology")
 if st.session_state.pending_prompt:
     user_query = st.session_state.pending_prompt
     st.session_state.pending_prompt = None
