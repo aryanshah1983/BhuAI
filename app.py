@@ -9,8 +9,14 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-# --- PAGE CONFIG ---
-st.set_page_config(page_title="BhuAI | Geology Reference & Study Hub", page_icon="🪨", layout="wide")
+st.set_page_config(
+    page_title="BhuAI",
+    page_icon="logo.png",
+    layout="wide"
+)
+if os.path.exists("Logo.png"):
+    st.logo("Logo.png")
+st.markdown("<style>[data-testid='stToolbarActions'] {display: none;}</style>", unsafe_allow_html=True)
 
 # --- INITIALIZE GEMINI CLIENT ---
 client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
@@ -65,7 +71,12 @@ def build_knowledge_base():
     metadatas = []
     for filename in book_list:
         filepath = os.path.join("books", filename)
-        doc = fitz.open(filepath)
+        try:
+            doc = fitz.open(filepath)
+        except Exception as e:
+            st.warning(f"Skipping unreadable PDF: {os.path.basename(filepath)} ({e})")
+            continue
+
         for page_num in range(len(doc)):
             content = doc[page_num].get_text("text")
             if content.strip():
@@ -91,7 +102,7 @@ def build_knowledge_base():
     status_text = st.empty()
 
     # 4. Embed in safe, small batches with pacing & backoff
-    batch_size = 25
+    batch_size = 100
     start_idx = len(all_embeddings)
 
     for i in range(start_idx, len(chunks), batch_size):
@@ -124,7 +135,7 @@ def build_knowledge_base():
             )
 
         progress_bar.progress(len(all_embeddings) / len(chunks))
-        time.sleep(2.0)  # Gentle pacing to stay under free-tier RPM limits
+        time.sleep(4.0)  # Gentle pacing to stay under free-tier RPM limits
 
     emb_matrix = np.array(all_embeddings, dtype=np.float32)
     norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
@@ -238,66 +249,40 @@ with st.spinner("Loading BhuAI Knowledge Base..."):
 
 # --- SIDEBAR CONTROLS ---
 with st.sidebar:
-    st.divider()
-    st.subheader("💾 Save Knowledge Base Cache")
-    if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
-        with open("kb_cache.npz", "rb") as f:
-            st.download_button(
-                label="⬇️ Download kb_cache.npz",
-                data=f,
-                file_name="kb_cache.npz",
-                mime="application/octet-stream"
-            )
-        with open("kb_meta.json", "rb") as f:
-            st.download_button(
-                label="⬇️ Download kb_meta.json",
-                data=f,
-                file_name="kb_meta.json",
-                mime="application/json"
-            )
-    else:
-        st.caption("Cache files will appear here once indexing finishes.")
-
     st.title("🪨 BhuAI Controls")
 
     grounding_mode = st.radio(
         "🧠 Knowledge Source:",
-        ["Strict Textbook Only", "Textbook + General Geology"],
-        help="Strict mode only uses your uploaded PDFs. Hybrid mode uses your PDFs first and supplements missing details with general geology knowledge."
+        options=["Strict Textbook Only", "Textbook + General Geology"],
+        index=0,
+        help="Strict mode answers ONLY from your uploaded PDFs."
     )
 
-    book_options = ["All Textbooks"] + available_books
-    selected_book = st.selectbox("📚 Filter by Book:", book_options)
+    selected_book = st.selectbox(
+        "📚 Filter by Book:",
+        options=["All Textbooks"] 
+    )
 
     study_mode = st.radio(
         "🎯 Response Style:",
-        ["Auto-Detect (Smart)", "Pinpoint Lookup & Card", "Compare & Contrast Table", "Exam & Viva Quiz Mode"]
+        options=[
+            "Auto-Detect (Smart)",
+            "Pinpoint Lookup & Card",
+            "Compare & Contrast Table",
+            "Exam & Viva Quiz Mode"
+        ],
+        index=0
     )
 
+
     st.divider()
-
-    if st.session_state.messages:
-        notes_text = "# BhuAI Geology Study Notes\n\n"
-        for msg in st.session_state.messages:
-            role = "QUESTION" if msg["role"] == "user" else "ANSWER"
-            notes_text += f"### {role}:\n{msg['content']}\n\n---\n\n"
-
-        st.download_button(
-            label="📥 Download Study Notes (.md)",
-            data=notes_text,
-            file_name="geology_study_notes.md",
-            mime="text/markdown",
-            use_container_width=True
-        )
-
-
     if st.button("🗑️ Clear Chat History", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
 
-# --- MAIN HEADER ---
+# --- MAIN PAGE (0 spaces at left margin) ---
 st.title("🪨 BhuAI: Interactive Geology Assistant")
-st.caption("Ask any question, differentiate rocks/minerals, view textbook diagrams, or generate viva quizzes directly from your PDFs.")
+st.caption("Ask anything ... Answers straight from the reference books")
 
 if emb_matrix is None:
     st.warning("⚠️ No searchable PDF books found! Upload searchable PDF files into your GitHub `books/` folder to get started.")
@@ -333,7 +318,7 @@ for idx, message in enumerate(st.session_state.messages):
                         st.rerun()
 
 # --- HANDLE USER INPUT ---
-user_query = st.chat_input("Ask anything, compare two terms (e.g., 'Granite vs Gneiss'), or request a quiz...")
+user_query = st.chat_input("Ask anything...")
 if st.session_state.pending_prompt:
     user_query = st.session_state.pending_prompt
     st.session_state.pending_prompt = None
