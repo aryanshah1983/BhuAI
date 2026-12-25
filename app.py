@@ -138,14 +138,14 @@ emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
        # 5. Save final permanent cache to disk
     # 5. Save final permanent cache to disk
 np.savez_compressed(CACHE_NPZ, embeddings=emb_matrix)
-    with open(CACHE_META, "w", encoding="utf-8") as f:
+with open(CACHE_META, "w", encoding="utf-8") as f:
         json.dump({
             "signature": [list(x) for x in sig],
             "chunks": chunks,
             "metadatas": metadatas
         }, f)
 
-    if os.path.exists(PARTIAL_NPZ):
+if os.path.exists(PARTIAL_NPZ):
         os.remove(PARTIAL_NPZ)
 
     progress_bar.empty()
