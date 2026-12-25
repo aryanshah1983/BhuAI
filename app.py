@@ -43,14 +43,14 @@ if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
 if not book_list:
         return None, [], [], []
     # 1. Load instantly from permanent cache if books haven't changed
-    if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
+if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
         try:
             with open(CACHE_META, "r", encoding="utf-8") as f:
                 saved = json.load(f)
             if saved.get("signature") == [list(x) for x in sig]:
                 data = np.load(CACHE_NPZ)
                 return data["embeddings"], saved["chunks"], saved["metadatas"], book_list
-        except Exception:
+except Exception:
             pass
 
     # 2. Extract text chunks from PDFs
