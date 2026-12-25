@@ -41,21 +41,27 @@ if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
     indexed_books = {m["book"] for m in existing_meta}
     print(f"Loaded {len(existing_chunks)} existing chunks from {len(indexed_books)} books.")
 if not book_list:
-        st.stop()
-    # 1. Load instantly from permanent cache if books haven't changed
-if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
-        try:
-            with open(CACHE_META, "r", encoding="utf-8") as f:
-                saved = json.load(f)
-            data = np.load(CACHE_NPZ)
-            return data["embeddings"], saved["chunks"], saved["metadatas"], book_list
-        except Exception:
-            pass
+    st.stop()
 
-    # 2. Extract text chunks from PDFs
-chunks = []
-metadatas = []
-for filename in book_list:
+# 1. Load instantly from permanent cache if books haven't changed
+cache_loaded = False
+if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
+    try:
+        with open(CACHE_META, "r", encoding="utf-8") as f:
+            saved = json.load(f)
+        data = np.load(CACHE_NPZ)
+        embeddings = data["embeddings"]
+        chunks = saved["chunks"]
+        metadatas = saved["metadatas"]
+        cache_loaded = True
+    except Exception:
+        pass
+
+# 2. Extract text chunks from PDFs
+if not cache_loaded:
+    chunks = []
+    metadatas = []
+    for filename in book_list:
         filepath = os.path.join("books", filename)
         try:
             doc = fitz.open(filepath)
