@@ -148,8 +148,8 @@ with open(CACHE_META, "w", encoding="utf-8") as f:
 if os.path.exists(PARTIAL_NPZ):
         os.remove(PARTIAL_NPZ)
 
-    progress_bar.empty()
-    status_text.empty()
+        progress_bar.empty()
+        status_text.empty()
 return emb_matrix, chunks, metadatas, book_list
 def search_books(query, emb_matrix, chunks, metadatas, selected_book="All Textbooks", top_k=4):
     res = client.models.embed_content(
