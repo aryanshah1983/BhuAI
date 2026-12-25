@@ -50,7 +50,7 @@ if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
             if saved.get("signature") == [list(x) for x in sig]:
                 data = np.load(CACHE_NPZ)
                 return data["embeddings"], saved["chunks"], saved["metadatas"], book_list
-except Exception:
+ except Exception:
             pass
 
     # 2. Extract text chunks from PDFs
