@@ -54,8 +54,8 @@ if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
             pass
 
     # 2. Extract text chunks from PDFs
-    chunks = []
-    metadatas = []
+chunks = []
+metadatas = []
     for filename in book_list:
         filepath = os.path.join("books", filename)
         try:
