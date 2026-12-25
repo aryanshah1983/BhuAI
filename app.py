@@ -66,7 +66,7 @@ if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
             st.warning(f"Skipping unreadable PDF: {os.path.basename(filepath)} ({e})")
             continue
 
-=======
+
 # 2. Extract chunks ONLY from brand-new PDFs
 new_chunks, new_meta = [], []
 all_files = sorted([f for f in os.listdir("books") if f.lower().endswith(".pdf")])
@@ -74,7 +74,6 @@ for filename in all_files:
     if filename not in indexed_books:
         print(f"Found new book: {filename}")
         doc = fitz.open(os.path.join("books", filename))
->>>>>>> Stashed changes
         for page_num in range(len(doc)):
             content = doc[page_num].get_text("text")
             if content.strip():
@@ -89,7 +88,6 @@ if not new_chunks:
 
 print(f"New chunks to index: {len(new_chunks)}")
 
-<<<<<<< Updated upstream
     progress_bar = st.progress(len(all_embeddings) / len(chunks))
     status_text = st.empty()
 
@@ -178,20 +176,18 @@ def analyze_user_query(query, selected_mode):
     Return ONLY a valid JSON object with:
     - "intent": "compare" if comparing two or more items (e.g. 'vs', 'differentiate', 'difference', 'bw', or if UI mode is Compare), "quiz" if asking for questions/test (or if UI mode is Quiz), otherwise "lookup".
     - "search_terms": a list of 1 to 3 distinct search queries to retrieve the best textbook pages."""
-=======
 # 3. Embed ONLY the new chunks (with checkpointing)
 new_embeddings = []
 if os.path.exists("partial_new_emb.npy"):
     new_embeddings = np.load("partial_new_emb.npy").tolist()
     print(f"Resuming new chunks from {len(new_embeddings)}/{len(new_chunks)}")
->>>>>>> Stashed changes
 
 batch_size = 15
 i = len(new_embeddings)
 while i < len(new_chunks):
     batch = new_chunks[i:i + batch_size]
     try:
-<<<<<<< Updated upstream
+
         res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
         match = re.search(r'\{.*\}', res.text, re.DOTALL)
         if match:
