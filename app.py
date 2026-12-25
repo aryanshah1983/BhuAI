@@ -3,10 +3,10 @@ import time
 import json
 import fitz
 import numpy as np
+import streamlit as st
 from google import genai
 from google.genai import types
 
-Updated upstream
 st.set_page_config(
     page_title="BhuAI",
     page_icon="logo.png",
