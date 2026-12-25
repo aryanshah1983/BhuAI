@@ -41,7 +41,7 @@ if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
     indexed_books = {m["book"] for m in existing_meta}
     print(f"Loaded {len(existing_chunks)} existing chunks from {len(indexed_books)} books.")
 
-<<<<<<< Updated upstream
+Updated upstream
     if not book_list:
         return None, [], [], []
 
