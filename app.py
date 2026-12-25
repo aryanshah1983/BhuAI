@@ -136,7 +136,7 @@ norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
 emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
 
        # 5. Save final permanent cache to disk
-    np.savez_compressed(CACHE_NPZ, embeddings=emb_matrix)
+np.savez_compressed(CACHE_NPZ, embeddings=emb_matrix)
     with open(CACHE_META, "w", encoding="utf-8") as f:
         json.dump({
             "signature": [list(x) for x in sig],
