@@ -1,14 +1,12 @@
 import os
-import json
-import re
 import time
-import fitz  # PyMuPDF
+import json
+import fitz
 import numpy as np
-import pandas as pd
-import streamlit as st
 from google import genai
 from google.genai import types
 
+<<<<<<< Updated upstream
 st.set_page_config(
     page_title="BhuAI",
     page_icon="logo.png",
@@ -17,41 +15,34 @@ st.set_page_config(
 if os.path.exists("Logo.png"):
     st.logo("Logo.png")
 st.markdown("<style>[data-testid='stToolbarActions'] {display: none;}</style>", unsafe_allow_html=True)
+=======
+API_KEY = "PASTE_YOUR_GEMINI_API_KEY_HERE"
+client = genai.Client(api_key=API_KEY)
+>>>>>>> Stashed changes
 
-# --- INITIALIZE GEMINI CLIENT ---
-client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
-
-# --- SESSION STATE SETUP ---
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-if "pending_prompt" not in st.session_state:
-    st.session_state.pending_prompt = None
-
-CACHE_NPZ = "kb_cache.npz"
-CACHE_META = "kb_meta.json"
-PARTIAL_NPZ = "kb_partial.npz"
-
-def split_text(text, chunk_size=1200, overlap=150):
+def split_text(text, chunk_size=2500, overlap=250):
     chunks = []
     start = 0
     while start < len(text):
-        end = start + chunk_size
-        chunks.append(text[start:end])
+        chunks.append(text[start:start + chunk_size])
         start += chunk_size - overlap
     return chunks
 
-def get_books_signature():
-    if not os.path.exists("books"):
-        os.makedirs("books")
-    files = sorted([f for f in os.listdir("books") if f.lower().endswith(".pdf")])
-    return [(f, os.path.getsize(os.path.join("books", f))) for f in files]
+# 1. Load existing cache
+existing_chunks, existing_meta = [], []
+existing_emb = None
+indexed_books = set()
 
-# --- BUILD & DISK-CACHE VECTOR DATABASE ---
-@st.cache_resource
-def build_knowledge_base():
-    sig = get_books_signature()
-    book_list = [f[0] for f in sig]
+if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
+    existing_emb = np.load("kb_cache.npz")["embeddings"]
+    with open("kb_meta.json", "r", encoding="utf-8") as f:
+        meta_data = json.load(f)
+        existing_chunks = meta_data["chunks"]
+        existing_meta = meta_data["metadatas"]
+    indexed_books = {m["book"] for m in existing_meta}
+    print(f"Loaded {len(existing_chunks)} existing chunks from {len(indexed_books)} books.")
 
+<<<<<<< Updated upstream
     if not book_list:
         return None, [], [], []
 
@@ -77,27 +68,30 @@ def build_knowledge_base():
             st.warning(f"Skipping unreadable PDF: {os.path.basename(filepath)} ({e})")
             continue
 
+=======
+# 2. Extract chunks ONLY from brand-new PDFs
+new_chunks, new_meta = [], []
+all_files = sorted([f for f in os.listdir("books") if f.lower().endswith(".pdf")])
+for filename in all_files:
+    if filename not in indexed_books:
+        print(f"Found new book: {filename}")
+        doc = fitz.open(os.path.join("books", filename))
+>>>>>>> Stashed changes
         for page_num in range(len(doc)):
             content = doc[page_num].get_text("text")
             if content.strip():
                 for chunk in split_text(content):
-                    chunks.append(chunk)
-                    metadatas.append({"book": filename, "page": page_num + 1})
+                    new_chunks.append(chunk)
+                    new_meta.append({"book": filename, "page": page_num + 1})
         doc.close()
 
-    if not chunks:
-        return None, [], [], []
+if not new_chunks:
+    print("No new books found! Cache is already up to date.")
+    exit()
 
-    # 3. Resume from partial checkpoint if interrupted earlier
-    all_embeddings = []
-    if os.path.exists(PARTIAL_NPZ):
-        try:
-            pdata = np.load(PARTIAL_NPZ)
-            if int(pdata["total"]) == len(chunks):
-                all_embeddings = list(pdata["embeddings"])
-        except Exception:
-            all_embeddings = []
+print(f"New chunks to index: {len(new_chunks)}")
 
+<<<<<<< Updated upstream
     progress_bar = st.progress(len(all_embeddings) / len(chunks))
     status_text = st.empty()
 
@@ -186,8 +180,20 @@ def analyze_user_query(query, selected_mode):
     Return ONLY a valid JSON object with:
     - "intent": "compare" if comparing two or more items (e.g. 'vs', 'differentiate', 'difference', 'bw', or if UI mode is Compare), "quiz" if asking for questions/test (or if UI mode is Quiz), otherwise "lookup".
     - "search_terms": a list of 1 to 3 distinct search queries to retrieve the best textbook pages."""
+=======
+# 3. Embed ONLY the new chunks (with checkpointing)
+new_embeddings = []
+if os.path.exists("partial_new_emb.npy"):
+    new_embeddings = np.load("partial_new_emb.npy").tolist()
+    print(f"Resuming new chunks from {len(new_embeddings)}/{len(new_chunks)}")
+>>>>>>> Stashed changes
 
+batch_size = 15
+i = len(new_embeddings)
+while i < len(new_chunks):
+    batch = new_chunks[i:i + batch_size]
     try:
+<<<<<<< Updated upstream
         res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
         match = re.search(r'\{.*\}', res.text, re.DOTALL)
         if match:
@@ -423,3 +429,40 @@ Current User Question: {user_query}"""
             st.rerun()
 
         
+=======
+        res = client.models.embed_content(
+            model="gemini-embedding-001",
+            contents=batch,
+            config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
+        )
+        new_embeddings.extend([e.values for e in res.embeddings])
+        np.save("partial_new_emb.npy", np.array(new_embeddings, dtype=np.float32))
+        i += batch_size
+        print(f"Progress: {min(i, len(new_chunks))}/{len(new_chunks)}")
+        time.sleep(25)
+    except Exception as e:
+        if "PerDay" in str(e):
+            print("Daily limit reached! Progress saved. Run again tomorrow after 1:30 PM IST.")
+            break
+        print(f"Error ({e}), waiting 45s and continuing...")
+        time.sleep(45)
+
+# 4. Merge old + new and update signature for app.py
+if len(new_embeddings) == len(new_chunks):
+    new_matrix = np.array(new_embeddings, dtype=np.float32)
+    norms = np.linalg.norm(new_matrix, axis=1, keepdims=True)
+    new_matrix = new_matrix / np.maximum(norms, 1e-10)
+
+    final_emb = np.vstack([existing_emb, new_matrix]) if existing_emb is not None else new_matrix
+    final_chunks = existing_chunks + new_chunks
+    final_meta = existing_meta + new_meta
+    new_sig = [[f, os.path.getsize(os.path.join("books", f))] for f in all_files]
+
+    np.savez_compressed("kb_cache.npz", embeddings=final_emb)
+    with open("kb_meta.json", "w", encoding="utf-8") as f:
+        json.dump({"chunks": final_chunks, "metadatas": final_meta, "signature": new_sig}, f)
+
+    if os.path.exists("partial_new_emb.npy"):
+        os.remove("partial_new_emb.npy")
+    print(f"DONE! Total indexed chunks now: {len(final_chunks)}. Upload new PDF + updated kb_cache.npz & kb_meta.json to GitHub.")
+>>>>>>> Stashed changes
