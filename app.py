@@ -117,7 +117,7 @@ for attempt in range(5):
                     raise e
 
         # Save partial progress every 100 chunks
-    if len(all_embeddings) % 100 == 0 or len(all_embeddings) == len(chunks):
+if len(all_embeddings) % 100 == 0 or len(all_embeddings) == len(chunks):
             np.savez_compressed(
                 PARTIAL_NPZ,
                 embeddings=np.array(all_embeddings, dtype=np.float32),
