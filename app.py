@@ -137,7 +137,7 @@ emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
 
        # 5. Save final permanent cache to disk
     # 5. Save final permanent cache to disk
-    np.savez_compressed(CACHE_NPZ, embeddings=emb_matrix)
+np.savez_compressed(CACHE_NPZ, embeddings=emb_matrix)
     with open(CACHE_META, "w", encoding="utf-8") as f:
         json.dump({
             "signature": [list(x) for x in sig],
@@ -150,7 +150,7 @@ emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
 
     progress_bar.empty()
     status_text.empty()
-    return emb_matrix, chunks, metadatas, book_list
+return emb_matrix, chunks, metadatas, book_list
 def search_books(query, emb_matrix, chunks, metadatas, selected_book="All Textbooks", top_k=4):
     res = client.models.embed_content(
         model="gemini-embedding-001",
