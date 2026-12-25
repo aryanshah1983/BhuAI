@@ -40,10 +40,8 @@ if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
         existing_meta = meta_data["metadatas"]
     indexed_books = {m["book"] for m in existing_meta}
     print(f"Loaded {len(existing_chunks)} existing chunks from {len(indexed_books)} books.")
-
-    if not book_list:
-     'return' None, [], [], []
-
+if not book_list:
+        return None, [], [], []
     # 1. Load instantly from permanent cache if books haven't changed
     if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
         try:
