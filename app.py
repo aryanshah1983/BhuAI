@@ -6,7 +6,7 @@ import numpy as np
 from google import genai
 from google.genai import types
 
-<<<<<<< Updated upstream
+Updated upstream
 st.set_page_config(
     page_title="BhuAI",
     page_icon="logo.png",
