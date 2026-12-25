@@ -92,8 +92,8 @@ progress_bar = st.progress(len(all_embeddings) / len(chunks))
 status_text = st.empty()
 
     # 4. Embed in safe, small batches with pacing & backoff
-    batch_size = 100
-    start_idx = len(all_embeddings)
+batch_size = 100
+start_idx = len(all_embeddings)
 
     for i in range(start_idx, len(chunks), batch_size):
         batch = chunks[i:i + batch_size]
