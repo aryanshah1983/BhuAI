@@ -125,7 +125,7 @@ if len(all_embeddings) % 100 == 0 or len(all_embeddings) == len(chunks):
             )
 
 progress_bar.progress(len(all_embeddings) / len(chunks))
-        time.sleep(4.0)  
+time.sleep(4.0)  
 # Gentle pacing to stay under free-tier RPM limits
 
     emb_matrix = np.array(all_embeddings, dtype=np.float32)
