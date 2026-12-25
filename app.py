@@ -95,11 +95,11 @@ status_text = st.empty()
 batch_size = 100
 start_idx = len(all_embeddings)
 
-    for i in range(start_idx, len(chunks), batch_size):
+for i in range(start_idx, len(chunks), batch_size):
         batch = chunks[i:i + batch_size]
         status_text.caption(f"Indexing textbook chunks ({min(i + batch_size, len(chunks))}/{len(chunks)})...")
 
-        for attempt in range(5):
+for attempt in range(5):
             try:
                 res = client.models.embed_content(
                     model="gemini-embedding-001",
