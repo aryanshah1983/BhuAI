@@ -27,82 +27,47 @@ def split_text(text, chunk_size=2500, overlap=250):
         start += chunk_size - overlap
     return chunks
 
-# 1. Load existing cache
-existing_chunks, existing_meta = [], []
-existing_emb = None
-indexed_books = set()
-
-if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
-    existing_emb = np.load("kb_cache.npz")["embeddings"]
-    with open("kb_meta.json", "r", encoding="utf-8") as f:
-        meta_data = json.load(f)
-        existing_chunks = meta_data["chunks"]
-        existing_meta = meta_data["metadatas"]
-    indexed_books = {m["book"] for m in existing_meta}
-    print(f"Loaded {len(existing_chunks)} existing chunks from {len(indexed_books)} books.")
-if not book_list:
-    st.stop()
-
-# 1. Load instantly from permanent cache if books haven't changed
-cache_loaded = False
-if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
-    try:
-        with open(CACHE_META, "r", encoding="utf-8") as f:
+@st.cache_resource(show_spinner="Loading BhuAI Knowledge Base...")
+def build_knowledge_base():
+    # 1. Load instantly from permanent cache whenever available
+    if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
+        with open("kb_meta.json", "r", encoding="utf-8") as f:
             saved = json.load(f)
-        data = np.load(CACHE_NPZ)
-        embeddings = data["embeddings"]
-        chunks = saved["chunks"]
-        metadatas = saved["metadatas"]
-        cache_loaded = True
-    except Exception:
-        pass
+        data = np.load("kb_cache.npz")
+        cached_books = sorted({m["book"] for m in saved["metadatas"]})
+        return data["embeddings"].astype(np.float32), saved["chunks"], saved["metadatas"], cached_books
 
-# 2. Extract text chunks from PDFs
-if not cache_loaded:
-    chunks = []
-    metadatas = []
-    for filename in book_list:
-        filepath = os.path.join("books", filename)
-        try:
-            doc = fitz.open(filepath)
-        except Exception as e:
-            st.warning(f"Skipping unreadable PDF: {os.path.basename(filepath)} ({e})")
-            continue
+    # 2. Fallback: extract text chunks from PDFs only if cache files are missing
+    chunks, metadatas, book_list = [], [], []
+    if os.path.exists("books"):
+        for filename in sorted(os.listdir("books")):
+            if filename.lower().endswith(".pdf"):
+                book_list.append(filename)
+                filepath = os.path.join("books", filename)
+                try:
+                    doc = fitz.open(filepath)
+                    for page_num in range(len(doc)):
+                        content = doc[page_num].get_text("text")
+                        if content.strip():
+                            for start in range(0, len(content), 2250):
+                                chunks.append(content[start:start + 2500])
+                                metadatas.append({"book": filename, "page": page_num + 1})
+                    doc.close()
+                except Exception as e:
+                    st.warning(f"Skipping unreadable PDF: {filename} ({e})")
 
+    if not chunks:
+        return np.zeros((0, 3072), dtype=np.float32), [], [], []
 
-# 2. Extract chunks ONLY from brand-new PDFs
-new_chunks, new_meta = [], []
-all_files = sorted([f for f in os.listdir("books") if f.lower().endswith(".pdf")])
-for filename in all_files:
-    if filename not in indexed_books:
-        print(f"Found new book: {filename}")
-        doc = fitz.open(os.path.join("books", filename))
-        for page_num in range(len(doc)):
-            content = doc[page_num].get_text("text")
-            if content.strip():
-                for chunk in split_text(content):
-                    new_chunks.append(chunk)
-                    new_meta.append({"book": filename, "page": page_num + 1})
-        doc.close()
+    progress_bar = st.progress(0.0)
+    status_text = st.empty()
+    all_embeddings = []
+    batch_size = 15
 
-if not new_chunks:
-    print("No new books found! Cache is already up to date.")
-    exit()
-
-print(f"New chunks to index: {len(new_chunks)}")
-
-progress_bar = st.progress(len(all_embeddings) / len(chunks))
-status_text = st.empty()
-
-    # 4. Embed in safe, small batches with pacing & backoff
-batch_size = 100
-start_idx = len(all_embeddings)
-
-for i in range(start_idx, len(chunks), batch_size):
+    for i in range(0, len(chunks), batch_size):
         batch = chunks[i:i + batch_size]
         status_text.caption(f"Indexing textbook chunks ({min(i + batch_size, len(chunks))}/{len(chunks)})...")
-
-for attempt in range(5):
+        for attempt in range(5):
             try:
                 res = client.models.embed_content(
                     model="gemini-embedding-001",
@@ -113,44 +78,25 @@ for attempt in range(5):
                 break
             except Exception as e:
                 if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
-                    wait_sec = 15 * (attempt + 1)
-                    status_text.warning(f"API rate limit hit — pausing {wait_sec}s before resuming ({i}/{len(chunks)})...")
+                    wait_sec = 30 * (attempt + 1)
+                    status_text.warning(f"API rate limit hit — pausing {wait_sec}s...")
                     time.sleep(wait_sec)
                 else:
                     raise e
+        progress_bar.progress(min(i + batch_size, len(chunks)) / len(chunks))
+        time.sleep(25)
 
-        # Save partial progress every 100 chunks
-if len(all_embeddings) % 100 == 0 or len(all_embeddings) == len(chunks):
-            np.savez_compressed(
-                PARTIAL_NPZ,
-                embeddings=np.array(all_embeddings, dtype=np.float32),
-                total=np.array(len(chunks))
-            )
+    emb_matrix = np.array(all_embeddings, dtype=np.float32)
+    norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
+    emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
 
-progress_bar.progress(len(all_embeddings) / len(chunks))
-time.sleep(4.0)  
-# Gentle pacing to stay under free-tier RPM limits
+    np.savez_compressed("kb_cache.npz", embeddings=emb_matrix.astype(np.float16))
+    with open("kb_meta.json", "w", encoding="utf-8") as f:
+        json.dump({"chunks": chunks, "metadatas": metadatas}, f)
 
-emb_matrix = np.array(all_embeddings, dtype=np.float32)
-norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
-emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
-
-       # 5. Save final permanent cache to disk
-    # 5. Save final permanent cache to disk
-np.savez_compressed(CACHE_NPZ, embeddings=emb_matrix)
-with open(CACHE_META, "w", encoding="utf-8") as f:
-        json.dump({
-            "signature": [list(x) for x in sig],
-            "chunks": chunks,
-            "metadatas": metadatas
-        }, f)
-
-if os.path.exists(PARTIAL_NPZ):
-        os.remove(PARTIAL_NPZ)
-
-        progress_bar.empty()
-        status_text.empty()
-        return emb_matrix, chunks, metadatas, book_list
+    progress_bar.empty()
+    status_text.empty()
+    return emb_matrix, chunks, metadatas, book_list
 def search_books(query, emb_matrix, chunks, metadatas, selected_book="All Textbooks", top_k=4):
     res = client.models.embed_content(
         model="gemini-embedding-001",
