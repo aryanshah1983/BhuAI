@@ -17,7 +17,7 @@ if os.path.exists("Logo.png"):
 st.markdown("<style>[data-testid='stToolbarActions'] {display: none;}</style>", unsafe_allow_html=True)
 API_KEY = "PASTE_YOUR_GEMINI_API_KEY_HERE"
 client = genai.Client(api_key=API_KEY)
->>>>>>> Stashed changes
+
 
 def split_text(text, chunk_size=2500, overlap=250):
     chunks = []
