@@ -88,7 +88,7 @@ if not new_chunks:
 
 print(f"New chunks to index: {len(new_chunks)}")
 
-    progress_bar = st.progress(len(all_embeddings) / len(chunks))
+progress_bar = st.progress(len(all_embeddings) / len(chunks))
     status_text = st.empty()
 
     # 4. Embed in safe, small batches with pacing & backoff
