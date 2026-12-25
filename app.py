@@ -424,7 +424,6 @@ Current User Question: {user_query}"""
             st.rerun()
 
         
-=======
         res = client.models.embed_content(
             model="gemini-embedding-001",
             contents=batch,
@@ -460,4 +459,3 @@ if len(new_embeddings) == len(new_chunks):
     if os.path.exists("partial_new_emb.npy"):
         os.remove("partial_new_emb.npy")
     print(f"DONE! Total indexed chunks now: {len(final_chunks)}. Upload new PDF + updated kb_cache.npz & kb_meta.json to GitHub.")
->>>>>>> Stashed changes
