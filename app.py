@@ -56,7 +56,7 @@ if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
     # 2. Extract text chunks from PDFs
 chunks = []
 metadatas = []
-    for filename in book_list:
+for filename in book_list:
         filepath = os.path.join("books", filename)
         try:
             doc = fitz.open(filepath)
