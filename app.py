@@ -424,38 +424,4 @@ Current User Question: {user_query}"""
             st.rerun()
 
         
-        res = client.models.embed_content(
-            model="gemini-embedding-001",
-            contents=batch,
-            config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
-        )
-        new_embeddings.extend([e.values for e in res.embeddings])
-        np.save("partial_new_emb.npy", np.array(new_embeddings, dtype=np.float32))
-        i += batch_size
-        print(f"Progress: {min(i, len(new_chunks))}/{len(new_chunks)}")
-        time.sleep(25)
-    except Exception as e:
-        if "PerDay" in str(e):
-            print("Daily limit reached! Progress saved. Run again tomorrow after 1:30 PM IST.")
-            break
-        print(f"Error ({e}), waiting 45s and continuing...")
-        time.sleep(45)
-
-# 4. Merge old + new and update signature for app.py
-if len(new_embeddings) == len(new_chunks):
-    new_matrix = np.array(new_embeddings, dtype=np.float32)
-    norms = np.linalg.norm(new_matrix, axis=1, keepdims=True)
-    new_matrix = new_matrix / np.maximum(norms, 1e-10)
-
-    final_emb = np.vstack([existing_emb, new_matrix]) if existing_emb is not None else new_matrix
-    final_chunks = existing_chunks + new_chunks
-    final_meta = existing_meta + new_meta
-    new_sig = [[f, os.path.getsize(os.path.join("books", f))] for f in all_files]
-
-    np.savez_compressed("kb_cache.npz", embeddings=final_emb)
-    with open("kb_meta.json", "w", encoding="utf-8") as f:
-        json.dump({"chunks": final_chunks, "metadatas": final_meta, "signature": new_sig}, f)
-
-    if os.path.exists("partial_new_emb.npy"):
-        os.remove("partial_new_emb.npy")
-    print(f"DONE! Total indexed chunks now: {len(final_chunks)}. Upload new PDF + updated kb_cache.npz & kb_meta.json to GitHub.")
+        
