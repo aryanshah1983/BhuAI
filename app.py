@@ -15,7 +15,6 @@ st.set_page_config(
 if os.path.exists("Logo.png"):
     st.logo("Logo.png")
 st.markdown("<style>[data-testid='stToolbarActions'] {display: none;}</style>", unsafe_allow_html=True)
-=======
 API_KEY = "PASTE_YOUR_GEMINI_API_KEY_HERE"
 client = genai.Client(api_key=API_KEY)
 >>>>>>> Stashed changes
