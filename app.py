@@ -47,9 +47,8 @@ if os.path.exists(CACHE_NPZ) and os.path.exists(CACHE_META):
         try:
             with open(CACHE_META, "r", encoding="utf-8") as f:
                 saved = json.load(f)
-            if saved.get("signature") == [list(x) for x in sig]:
-                data = np.load(CACHE_NPZ)
-                return data["embeddings"], saved["chunks"], saved["metadatas"], book_list
+            data = np.load(CACHE_NPZ)
+            return data["embeddings"], saved["chunks"], saved["metadatas"], book_list
         except Exception:
             pass
 
