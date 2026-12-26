@@ -1,299 +1,387 @@
-import os, re, json, time, html
+import os
+import time
+import json
 import fitz
 import numpy as np
-import pandas as pd
 import streamlit as st
 from google import genai
 from google.genai import types
 
-FAST_MODEL = "gemini-3.5-flash-lite"
-DEEP_MODEL = "gemini-3.8-flash"
-EMB_MODEL = "gemini-embedding-001"
-ALL = "All Textbooks"
-
-LOGO = next((p for p in ("Logo.png", "logo.png") if os.path.exists(p)), None)
-st.set_page_config(page_title="BhuAI", page_icon=LOGO or "🪨", layout="wide")
-if LOGO:
-    st.logo(LOGO)
-
-st.markdown("""<style>
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&display=swap');
-.stApp{background:radial-gradient(900px 500px at 10% -5%,#3b2a8c66,transparent),radial-gradient(800px 500px at 100% 10%,#0f766e55,transparent),radial-gradient(900px 600px at 50% 110%,#92400e44,transparent),#0b1022;}
-.stApp,.stApp p,.stApp li,.stApp h1,.stApp h2,.stApp h3{font-family:'Sora',sans-serif;}
-[data-testid='stHeader'],[data-testid='stBottom']>div{background:transparent;}
-[data-testid='stToolbarActions'],[data-testid='stStatusWidget']{display:none;}
-[data-testid='stSidebar']{background:#111735ee;border-right:1px solid #ffffff18;}
-[data-testid='stChatMessage']{background:#ffffff0a;border:1px solid #ffffff1a;border-radius:20px;padding:1rem 1.2rem;}
-[data-testid='stChatInput']{border-radius:26px;box-shadow:0 0 28px #7c5cff55;}
-.hero{font-size:clamp(2rem,5vw,3.4rem);font-weight:700;background:linear-gradient(90deg,#5eead4,#a78bfa,#fbbf24);-webkit-background-clip:text;color:transparent;}
-.strata{height:10px;border-radius:9px;margin:.3rem 0 1.4rem;background:linear-gradient(90deg,#7c2d12,#d97706,#fde68a,#14b8a6,#4338ca,#a78bfa,#7c2d12);background-size:200% 100%;animation:flow 12s linear infinite;}
-@keyframes flow{to{background-position:200% 0}}
-.dig{text-align:center;padding:1rem}
-.dig span{display:inline-block;font-size:2.2rem;margin:0 .45rem;animation:bob 1.4s ease-in-out infinite;}
-@keyframes bob{50%{transform:translateY(-16px) rotate(14deg);filter:drop-shadow(0 8px 10px #5eead4)}}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.cards details{min-height:140px;padding:16px;border-radius:16px;cursor:pointer;background:linear-gradient(145deg,#312e81,#115e59);border:1px solid #ffffff33;color:#fff}
-.cards details[open]{background:linear-gradient(145deg,#78350f,#581c87)}
-.cards summary{font-weight:600}
-@media (prefers-reduced-motion:reduce){.strata,.dig span{animation:none}}
-</style>""", unsafe_allow_html=True)
-
-try:
-    API_KEY = st.secrets["GEMINI_API_KEY"]
-except Exception:
-    API_KEY = os.getenv("GEMINI_API_KEY")
-if not API_KEY:
-    st.error("Add GEMINI_API_KEY to .streamlit/secrets.toml (or your app's Secrets settings).")
-    st.stop()
+st.set_page_config(
+    page_title="BhuAI",
+    page_icon="logo.png",
+    layout="wide"
+)
+if os.path.exists("Logo.png"):
+    st.logo("Logo.png")
+st.markdown("<style>[data-testid='stToolbarActions'] {display: none;}</style>", unsafe_allow_html=True)
+API_KEY = "PASTE_YOUR_GEMINI_API_KEY_HERE"
 client = genai.Client(api_key=API_KEY)
 
-st.session_state.setdefault("messages", [])
-st.session_state.setdefault("pending_prompt", None)
 
-
-def embed(texts, task):
-    for attempt in range(5):
-        try:
-            res = client.models.embed_content(model=EMB_MODEL, contents=texts,
-                                              config=types.EmbedContentConfig(task_type=task))
-            m = np.array([e.values for e in res.embeddings], dtype=np.float32)
-            return m / np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-10)
-        except Exception as e:
-            if "429" not in str(e) or attempt == 4:
-                raise
-            time.sleep(30 * (attempt + 1))
+def split_text(text, chunk_size=2500, overlap=250):
+    chunks = []
+    start = 0
+    while start < len(text):
+        chunks.append(text[start:start + chunk_size])
+        start += chunk_size - overlap
+    return chunks
 
 
 @st.cache_resource(show_spinner="Loading BhuAI Knowledge Base...")
 def build_knowledge_base():
+    # 1. Load instantly from permanent cache whenever available
     if os.path.exists("kb_cache.npz") and os.path.exists("kb_meta.json"):
-        with open("kb_meta.json", encoding="utf-8") as f:
+        with open("kb_meta.json", "r", encoding="utf-8") as f:
             saved = json.load(f)
-        matrix = np.load("kb_cache.npz")["embeddings"].astype(np.float32)
-        texts, info = saved["chunks"], saved["metadatas"]
-        n = min(len(matrix), len(texts), len(info))
-        if len(matrix) != len(info):
-            missing = sorted({m["book"] for m in info[n:]})
-            st.warning(f"Index files don't match: {len(matrix)} embeddings for {len(info)} text chunks. "
-                       f"Not fully searchable: {', '.join(missing) or 'none'}")
-        return matrix[:n], texts[:n], info[:n]
-    chunks, metas = [], []
-    for name in sorted(os.listdir("books")) if os.path.isdir("books") else []:
-        if not name.lower().endswith(".pdf"):
-            continue
-        try:
-            with fitz.open(os.path.join("books", name)) as doc:
-                for n, page in enumerate(doc, 1):
-                    text = page.get_text("text")
-                    if text.strip():
-                        for s in range(0, len(text), 2250):
-                            chunks.append(text[s:s + 2500])
-                            metas.append({"book": name, "page": n})
-        except Exception as e:
-            st.warning(f"Skipping unreadable PDF: {name} ({e})")
+        data = np.load("kb_cache.npz")
+        cached_books = sorted({m["book"] for m in saved["metadatas"]})
+        return data["embeddings"].astype(np.float32), saved["chunks"], saved["metadatas"], cached_books
+
+    # 2. Fallback: extract text chunks from PDFs only if cache files are missing
+    chunks, metadatas, book_list = [], [], []
+    if os.path.exists("books"):
+        for filename in sorted(os.listdir("books")):
+            if filename.lower().endswith(".pdf"):
+                book_list.append(filename)
+                filepath = os.path.join("books", filename)
+                try:
+                    doc = fitz.open(filepath)
+                    for page_num in range(len(doc)):
+                        content = doc[page_num].get_text("text")
+                        if content.strip():
+                            for start in range(0, len(content), 2250):
+                                chunks.append(content[start:start + 2500])
+                                metadatas.append({"book": filename, "page": page_num + 1})
+                    doc.close()
+                except Exception as e:
+                    st.warning(f"Skipping unreadable PDF: {filename} ({e})")
+
     if not chunks:
-        return None, [], []
-    bar, parts = st.progress(0.0), []
-    for i in range(0, len(chunks), 15):
-        parts.append(embed(chunks[i:i + 15], "RETRIEVAL_DOCUMENT"))
-        bar.progress(min(i + 15, len(chunks)) / len(chunks))
+        return np.zeros((0, 3072), dtype=np.float32), [], [], []
+
+    progress_bar = st.progress(0.0)
+    status_text = st.empty()
+    all_embeddings = []
+    batch_size = 15
+
+    for i in range(0, len(chunks), batch_size):
+        batch = chunks[i:i + batch_size]
+        status_text.caption(f"Indexing textbook chunks ({min(i + batch_size, len(chunks))}/{len(chunks)})...")
+        for attempt in range(5):
+            try:
+                res = client.models.embed_content(
+                    model="gemini-embedding-001",
+                    contents=batch,
+                    config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
+                )
+                all_embeddings.extend([e.values for e in res.embeddings])
+                break
+            except Exception as e:
+                if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                    wait_sec = 30 * (attempt + 1)
+                    status_text.warning(f"API rate limit hit — pausing {wait_sec}s...")
+                    time.sleep(wait_sec)
+                else:
+                    raise e
+        progress_bar.progress(min(i + batch_size, len(chunks)) / len(chunks))
         time.sleep(25)
-    matrix = np.vstack(parts)
-    np.savez_compressed("kb_cache.npz", embeddings=matrix.astype(np.float16))
+
+    emb_matrix = np.array(all_embeddings, dtype=np.float32)
+    norms = np.linalg.norm(emb_matrix, axis=1, keepdims=True)
+    emb_matrix = emb_matrix / np.maximum(norms, 1e-10)
+
+    np.savez_compressed("kb_cache.npz", embeddings=emb_matrix.astype(np.float16))
     with open("kb_meta.json", "w", encoding="utf-8") as f:
-        json.dump({"chunks": chunks, "metadatas": metas}, f)
-    bar.empty()
-    return matrix, chunks, metas
+        json.dump({"chunks": chunks, "metadatas": metadatas}, f)
+
+    progress_bar.empty()
+    status_text.empty()
+    return emb_matrix, chunks, metadatas, book_list
 
 
-def retrieve(terms, selected, per_book, cap):
-    """Search every book, so that each one contributes its best page."""
-    scores = emb @ embed(terms, "RETRIEVAL_QUERY").T
-    best, extra = set(), set()
-    for t in range(len(terms)):
-        for name in (books if selected == ALL else [selected]):
-            idx = np.where(book_of == name)[0]
-            top = idx[np.argsort(scores[idx, t])[::-1][:per_book]]
-            best.update(top[:1])
-            extra.update(top[1:])
-    rank = lambda i: -scores[i].max()
-    picked = sorted(best, key=rank) + sorted(extra - best, key=rank)
-    picked = sorted(picked[:max(cap, len(best))], key=rank)
-    return [{"text": chunks[i], **metas[i]} for i in picked]
+def search_books(query, emb_matrix, chunks, metadatas, selected_book="All Textbooks", top_k=4):
+    res = client.models.embed_content(
+        model="gemini-embedding-001",
+        contents=query,
+        config=types.EmbedContentConfig(task_type="RETRIEVAL_QUERY")
+    )
+    q_vec = np.array(res.embeddings[0].values, dtype=np.float32)
+    q_vec = q_vec / max(np.linalg.norm(q_vec), 1e-10)
+
+    scores = np.dot(emb_matrix, q_vec)
+    ranked_indices = np.argsort(scores)[::-1]
+
+    results = []
+    for idx in ranked_indices:
+        meta = metadatas[idx]
+        if selected_book != "All Textbooks" and meta["book"] != selected_book:
+            continue
+        results.append({"text": chunks[idx], "metadata": meta, "score": float(scores[idx])})
+        if len(results) == top_k:
+            break
+    return results
 
 
-def ask(contents, model=FAST_MODEL, as_json=False):
-    cfg = types.GenerateContentConfig(response_mime_type="application/json") if as_json else None
-    text = client.models.generate_content(model=model, contents=contents, config=cfg).text or ""
-    return json.loads(text) if as_json else text
+def analyze_user_query(query, selected_mode):
+    prompt = f"""Analyze this geology user query: "{query}"
+    User selected mode in UI: "{selected_mode}"
+
+    Return ONLY a valid JSON object with:
+    - "intent": "compare" if comparing two or more items (e.g. 'vs', 'differentiate', 'difference', 'bw', or if UI mode is Compare), "quiz" if asking for questions/test (or if UI mode is Quiz), otherwise "lookup".
+    - "search_terms": a list of 1 to 3 distinct search queries to retrieve the best textbook pages."""
 
 
-@st.cache_data(show_spinner=False)
-def page_image(book, page):
-    path = os.path.join("books", book)
-    if not os.path.exists(path):
-        return None
-    with fitz.open(path) as doc:
-        return doc[page - 1].get_pixmap(dpi=140).tobytes("png")
+# 3. Embed ONLY the new chunks (with checkpointing)
+new_embeddings = []
+if os.path.exists("partial_new_emb.npy"):
+    new_embeddings = np.load("partial_new_emb.npy").tolist()
+    print(f"Resuming new chunks from {len(new_embeddings)}/{len(new_chunks)}")
 
-
-def loader(slot, label):
-    icons = "".join(f"<span style='animation-delay:{i * .18}s'>{x}</span>"
-                    for i, x in enumerate(["🪨", "💎", "🌋", "🐚", "🦕", "🏔️", "⛏️", "🧭"]))
-    slot.markdown(f"<div class='dig'>{icons}<p>{label}</p></div>", unsafe_allow_html=True)
-
-
-def answer(query, depth, modes, book, strict, slot):
-    deep = depth == "Deep analysis"
-    model = DEEP_MODEL if deep else FAST_MODEL
-    history = "\n".join(f"{m['role']}: {m['content'][:300]}" for m in st.session_state.messages[-5:-1])
-
-    loader(slot, "Surveying every textbook...")
-    terms = [query]
+batch_size = 15
+i = len(new_embeddings)
+while i < len(new_chunks):
+    batch = new_chunks[i:i + batch_size]
     try:
-        plan = ask(f"Conversation:\n{history}\nQuestion: {query}\nReturn a JSON list of "
-                   f"{'3 to 5' if deep else '1 or 2'} standalone textbook search queries.", as_json=True)
-        terms += [str(t) for t in plan][:5]
+
+        res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+        match = re.search(r'\{.*\}', res.text, re.DOTALL)
+        if match:
+            return json.loads(match.group(0))
     except Exception:
         pass
-    docs = retrieve(terms, book, 3 if deep else 2, 18 if deep else 6)
-    context = "\n\n".join(f"[{d['book']}, Page {d['page']}]\n{d['text']}" for d in docs)
 
-    rule = ("Use ONLY the excerpts. Cite [Book, Page X] after every fact. For anything missing, say "
-            "'Not found in the uploaded geology books.'" if strict else
-            "Prefer the excerpts and cite [Book, Page X]. Tag anything else [General Geology Knowledge].")
-    style = ("Write a long, structured answer with headings. Synthesise across books and point out "
-             "where they agree or disagree." if deep else
-             "Give the definition or direct answer first, in under 150 words.")
-    if "Compare & contrast" in modes:
-        style += (" Include a Markdown comparison table (origin, texture, mineralogy, diagnostic features), "
-                  "then hand-specimen and thin-section differences.")
+    fallback_intent = "lookup"
+    q_low = query.lower()
+    if "Compare" in selected_mode or any(
+            w in q_low for w in [" vs ", "difference", "differentiate", "compare", " bw "]):
+        fallback_intent = "compare"
+    elif "Quiz" in selected_mode or any(w in q_low for w in ["mcq", "question", "quiz", "viva"]):
+        fallback_intent = "quiz"
+    return {"intent": fallback_intent, "search_terms": [query]}
 
-    loader(slot, f"Reading {len(docs)} excerpts...")
-    draft = ask(f"You are an expert geology tutor. {rule} {style}\nConversation:\n{history}\n"
-                f"Excerpts:\n{context}\nQuestion: {query}", model)
 
-    loader(slot, "Cross-checking the answer against the sources...")
-    final = ask(f"Fact-check this draft against the excerpts. Fix wrong claims and citations. {rule} "
-                f"Keep its format. Return only the corrected answer.\nExcerpts:\n{context}\nDraft:\n{draft}", model)
+def render_pdf_page(book_name, page_num):
+    filepath = os.path.join("books", book_name)
+    doc = fitz.open(filepath)
+    page = doc[page_num - 1]
+    pix = page.get_pixmap(dpi=150)
+    img_bytes = pix.tobytes("png")
+    doc.close()
+    return img_bytes
 
-    ordered = sorted(docs, key=lambda d: "Fig" not in d["text"]) if "Schematic diagram" in modes else docs
-    sources = list(dict.fromkeys((d["book"], d["page"]) for d in ordered))[:3]
-    msg = {"role": "assistant", "content": final, "sources": sources,
-           "checked": f"Searched {len({d['book'] for d in docs})} book(s), used {len(docs)} excerpts"}
 
-    if "Schematic diagram" in modes:
-        loader(slot, "Sketching your schematic...")
-        try:
-            images = [types.Part.from_bytes(data=img, mime_type="image/png")
-                      for img in (page_image(*s) for s in sources) if img]
-            svg = ask(images + [
-                "Draw one clean, colourful, accurately labelled geology schematic for the topic below. "
-                "If the attached textbook pages contain a relevant figure, redraw its ideas in a refined way. "
-                "Use a cross-section, block diagram or process flow as suits the topic. Return only SVG with "
-                "xmlns, viewBox='0 0 900 600', a white background, readable text and no overlapping labels.\n"
-                f"Topic: {query}\nVerified facts:\n{final[:3000]}"], DEEP_MODEL)
-            found = re.search(r"<svg.*</svg>", svg, re.DOTALL)
-            msg["svg"] = found.group(0) if found else None
-        except Exception as e:
-            st.toast(f"Diagram could not be drawn: {e}")
+def extract_coordinates(text_answer):
+    coord_prompt = f"""Analyze the geology text below. If it discusses a specific real-world geological formation, basin, mountain belt, or mine with a known geographic location, return ONLY a valid JSON object like {{"lat": 21.15, "lon": 79.08, "name": "Deccan Traps"}}. 
+    If no specific geographic location is discussed, return ONLY {{"lat": null, "lon": null, "name": null}}.
 
-    loader(slot, "Polishing the specimens...")
-    want = ['"followups": 3 short follow-up question strings',
-            '"location": {"name","lat","lon"} for a specific real place discussed, else null']
-    if "Quiz" in modes:
-        want.append('"quiz": 5 objects {"q", "options": 4 strings, "answer": index 0-3, "why"}')
-    if "Flashcards" in modes:
-        want.append('"cards": 8 objects {"front", "back"}')
+    Text: {text_answer[:1500]}"""
     try:
-        extra = ask(f"Using only this text, return a JSON object with {'; '.join(want)}.\n{final}", as_json=True)
-        msg.update({k: extra.get(k) for k in ("followups", "location", "quiz", "cards")})
+        res = client.models.generate_content(model="gemini-2.5-flash", contents=coord_prompt)
+        match = re.search(r'\{.*\}', res.text, re.DOTALL)
+        if match:
+            data = json.loads(match.group(0))
+            if data.get("lat") is not None and data.get("lon") is not None:
+                return data
     except Exception:
-        st.toast("Quiz, cards and follow-ups could not be created. Please ask again.")
-    return msg
+        pass
+    return None
 
 
-def show(idx, m):
-    with st.chat_message(m["role"], avatar="🌋" if m["role"] == "assistant" else "🧭"):
-        st.markdown(m["content"])
-        if m["role"] == "user":
-            return
-        st.caption(m.get("checked", ""))
-        if m.get("svg"):
-            st.image(m["svg"], width="stretch")
-            st.download_button("Download diagram", m["svg"], "schematic.svg", "image/svg+xml", key=f"dl{idx}")
-        if m.get("cards"):
-            st.subheader("Flashcards")
-            st.markdown("<div class='cards'>" + "".join(
-                f"<details><summary>{html.escape(str(c['front']))}</summary><p>{html.escape(str(c['back']))}</p></details>"
-                for c in m["cards"]) + "</div>", unsafe_allow_html=True)
-        if m.get("quiz"):
-            st.subheader("Quiz")
-            for n, q in enumerate(m["quiz"]):
-                pick = st.radio(f"{n + 1}. {q['q']}", q["options"], index=None, key=f"q{idx}_{n}")
-                if pick is not None:
-                    right = q["options"][int(q["answer"])]
-                    if pick == right:
-                        st.success(f"Correct. {q['why']}")
-                    else:
-                        st.error(f"Answer: {right}. {q['why']}")
-        for col, (book, page) in zip(st.columns(3), m.get("sources", [])):
-            with col.expander(f"📄 {book}, p.{page}"):
-                img = page_image(book, page)
-                if img:
-                    st.image(img, width="stretch")
-                else:
-                    st.caption("PDF not found in books/.")
-        loc = m.get("location")
-        if loc and loc.get("lat") is not None and loc.get("lon") is not None:
-            with st.expander(f"🗺️ {loc['name']}"):
-                st.map(pd.DataFrame({"lat": [loc["lat"]], "lon": [loc["lon"]]}), zoom=5)
-        if idx == len(st.session_state.messages) - 1:
-            for n, f in enumerate(m.get("followups") or []):
-                if st.button(f, key=f"f{idx}_{n}"):
-                    st.session_state.pending_prompt = f
-                    st.rerun()
+def generate_followups(query, answer_text):
+    prompt = f"""Based on this geology Q&A, suggest 3 short, specific follow-up questions a student or geologist would ask next. 
+    Return ONLY a valid JSON list of 3 strings, e.g. ["Question 1?", "Question 2?", "Question 3?"].
+
+    User asked: {query}
+    Answer summary: {answer_text[:800]}"""
+    try:
+        res = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+        match = re.search(r'\[.*\]', res.text, re.DOTALL)
+        if match:
+            return json.loads(match.group(0))[:3]
+    except Exception:
+        pass
+    return []
 
 
-emb, chunks, metas = build_knowledge_base()
-if not chunks:
-    st.warning("No searchable PDFs found. Add them to the books/ folder.")
-    st.stop()
-book_of = np.array([m["book"] for m in metas])
-books = sorted(set(book_of.tolist()))
+# --- LOAD DATABASE ---
+with st.spinner("Loading BhuAI Knowledge Base..."):
+    emb_matrix, chunks, metadatas, available_books = build_knowledge_base()
 
+# --- SIDEBAR CONTROLS ---
 with st.sidebar:
-    st.title("🪨 BhuAI")
-    strict = st.radio("Knowledge source", ["Strict textbook only", "Textbook + general geology"]).startswith("Strict")
-    selected_book = st.selectbox("Book", [ALL] + books)
-    if st.button("Clear chat", width="stretch"):
+    st.title("🪨 BhuAI Controls")
+
+    grounding_mode = st.radio(
+        "🧠 Knowledge Source:",
+        options=["Strict Textbook Only", "Textbook + General Geology"],
+        index=0,
+        help="Strict mode answers ONLY from your uploaded PDFs."
+    )
+
+    selected_book = st.selectbox(
+        "📚 Filter by Book:",
+        options=["All Textbooks"]
+    )
+
+    study_mode = st.radio(
+        "🎯 Response Style:",
+        options=[
+            "Auto-Detect (Smart)",
+            "Pinpoint Lookup & Card",
+            "Compare & Contrast Table",
+            "Exam & Viva Quiz Mode"
+        ],
+        index=0
+    )
+
+    st.divider()
+    if st.button("🗑️ Clear Chat History", use_container_width=True):
         st.session_state.messages = []
         st.rerun()
 
-st.markdown("<div class='hero'>BhuAI, read the Earth</div><div class='strata'></div>", unsafe_allow_html=True)
+# --- MAIN PAGE (0 spaces at left margin) ---
+st.title("🪨 BhuAI: Interactive Geology Assistant")
+st.caption("Ask anything ... Answers straight from the reference books")
 
-bottom = getattr(st, "bottom", None) or st._bottom
-with bottom:
-    depth = st.segmented_control("Answer depth", ["Quick answer", "Deep analysis"],
-                                 default="Quick answer", label_visibility="collapsed") or "Quick answer"
-    modes = st.pills("Study tools", ["Compare & contrast", "Schematic diagram", "Quiz", "Flashcards"],
-                     selection_mode="multi", label_visibility="collapsed")
-    typed = st.chat_input("Ask about a rock, mineral, fossil or structure...")
+if emb_matrix is None:
+    st.warning(
+        "⚠️ No searchable PDF books found! Upload searchable PDF files into your GitHub `books/` folder to get started.")
+    st.stop()
 
-for i, message in enumerate(st.session_state.messages):
-    show(i, message)
+# --- DISPLAY CHAT HISTORY ---
+for idx, message in enumerate(st.session_state.messages):
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
 
-query = st.session_state.pending_prompt or typed
-st.session_state.pending_prompt = None
-if query:
-    st.session_state.messages.append({"role": "user", "content": query})
-    show(len(st.session_state.messages) - 1, st.session_state.messages[-1])
-    with st.chat_message("assistant", avatar="🌋"):
-        slot = st.empty()
-        try:
-            reply = answer(query, depth, modes, selected_book, strict, slot)
-        except Exception as e:
-            slot.error(f"Could not answer: {e}")
-            st.stop()
-    st.session_state.messages.append(reply)
-    st.rerun()
+        if message["role"] == "assistant":
+            sources = message.get("sources", [])
+            if sources:
+                cols = st.columns(len(sources))
+                for i, src in enumerate(sources):
+                    with cols[i]:
+                        with st.expander(f"📄 Page: {src['book']} (p.{src['page']})"):
+                            img = render_pdf_page(src["book"], src["page"])
+                            st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
+
+            if message.get("coords"):
+                c = message["coords"]
+                with st.expander(f"🗺️ Locality Map: {c['name']}"):
+                    df = pd.DataFrame({"lat": [c["lat"]], "lon": [c["lon"]]})
+                    st.map(df, zoom=5)
+
+            if idx == len(st.session_state.messages) - 1 and message.get("followups"):
+                st.markdown("**Explore deeper:**")
+                f_cols = st.columns(len(message["followups"]))
+                for f_idx, f_text in enumerate(message["followups"]):
+                    if f_cols[f_idx].button(f_text, key=f"fup_{idx}_{f_idx}", use_container_width=True):
+                        st.session_state.pending_prompt = f_text
+                        st.rerun()
+
+# --- HANDLE USER INPUT ---
+user_query = st.chat_input("Ask anything...")
+if st.session_state.pending_prompt:
+    user_query = st.session_state.pending_prompt
+    st.session_state.pending_prompt = None
+
+if user_query:
+    st.session_state.messages.append({"role": "user", "content": user_query})
+    with st.chat_message("user"):
+        st.markdown(user_query)
+
+    with st.chat_message("assistant"):
+        with st.spinner("Analyzing query & searching textbooks..."):
+            plan = analyze_user_query(user_query, study_mode)
+            intent = plan.get("intent", "lookup")
+            search_terms = plan.get("search_terms", [user_query])
+
+            all_docs = []
+            seen_chunks = set()
+            k_per_term = 3 if len(search_terms) > 1 else 4
+
+            for term in search_terms:
+                found = search_books(term, emb_matrix, chunks, metadatas, selected_book, top_k=k_per_term)
+                for d in found:
+                    chunk_id = (d["metadata"]["book"], d["metadata"]["page"], d["text"][:50])
+                    if chunk_id not in seen_chunks:
+                        seen_chunks.add(chunk_id)
+                        all_docs.append(d)
+
+            context = "\n\n".join(
+                [f"[Source: {d['metadata']['book']}, Page {d['metadata']['page']}]\n{d['text']}" for d in all_docs]
+            )
+
+            if grounding_mode == "Strict Textbook Only":
+                grounding_rule = """Answer using ONLY the textbook excerpts provided below. Cite [Book Name, Page X] after every fact. If any part of the answer is missing from the excerpts, explicitly state: "Not found in the uploaded geology books." Do NOT use outside knowledge."""
+            else:
+                grounding_rule = """Prioritize the textbook excerpts provided below and cite [Book Name, Page X] for all facts from the PDFs. If a term or detail is missing from the excerpts, supplement it accurately using standard geological knowledge and clearly tag those supplementary points as [General Geology Knowledge]."""
+
+            if intent == "compare":
+                mode_instruction = """The user is comparing or differentiating two or more geological concepts/rocks/minerals/formations.
+1. Start with a clear side-by-side Markdown comparison table contrasting Origin/Petrogenesis, Texture/Fabric, Mineralogy/Composition, and Diagnostic Properties.
+2. Follow with two concise sections: **Field / Hand-Specimen Differentiation** and **Microscopic / Thin-Section Differentiation**."""
+            elif intent == "quiz":
+                mode_instruction = """Generate 3 multiple-choice questions (MCQs) and 2 short viva-voce questions on this topic. Place the correct answers and detailed explanations at the very bottom under '### ✅ Answer Key'."""
+            else:
+                mode_instruction = """Provide a structured, pinpoint reference answer. If the query is about a specific mineral, rock, fossil, structure, or formation, start with a quick summary bullet list of key attributes (Formula/Composition, Classification, Diagnostic Features), followed by a thorough explanation."""
+
+            recent_history = "\n".join(
+                [f"{m['role'].upper()}: {m['content'][:300]}" for m in st.session_state.messages[-4:-1]]
+            )
+
+            full_prompt = f"""You are an expert geology reference tutor.
+{grounding_rule}
+{mode_instruction}
+
+Recent Conversation Context:
+{recent_history}
+
+Textbook Excerpts:
+{context}
+
+Current User Question: {user_query}"""
+
+            response = client.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=full_prompt,
+            )
+            answer_text = response.text
+            st.markdown(answer_text)
+
+            unique_sources = []
+            seen_pages = set()
+            for d in all_docs:
+                page_key = (d["metadata"]["book"], d["metadata"]["page"])
+                if page_key not in seen_pages:
+                    seen_pages.add(page_key)
+                    unique_sources.append(d["metadata"])
+                if len(unique_sources) == 2:
+                    break
+
+            coords = extract_coordinates(answer_text)
+            followups = generate_followups(user_query, answer_text)
+
+            if unique_sources:
+                cols = st.columns(len(unique_sources))
+                for i, src in enumerate(unique_sources):
+                    with cols[i]:
+                        with st.expander(f"📄 Page: {src['book']} (p.{src['page']})", expanded=True):
+                            img = render_pdf_page(src["book"], src["page"])
+                            st.image(img, caption=f"{src['book']} - Page {src['page']}", use_container_width=True)
+
+            if coords:
+                with st.expander(f"🗺️ Locality Map: {coords['name']}", expanded=True):
+                    df = pd.DataFrame({"lat": [coords["lat"]], "lon": [coords["lon"]]})
+                    st.map(df, zoom=5)
+
+            st.session_state.messages.append({
+                "role": "assistant",
+                "content": answer_text,
+                "sources": unique_sources,
+                "coords": coords,
+                "followups": followups
+            })
+            st.rerun()
+
+
+
