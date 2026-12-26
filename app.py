@@ -70,7 +70,13 @@ def build_knowledge_base():
         with open("kb_meta.json", encoding="utf-8") as f:
             saved = json.load(f)
         matrix = np.load("kb_cache.npz")["embeddings"].astype(np.float32)
-        return matrix, saved["chunks"], saved["metadatas"]
+        texts, info = saved["chunks"], saved["metadatas"]
+        n = min(len(matrix), len(texts), len(info))
+        if len(matrix) != len(info):
+            missing = sorted({m["book"] for m in info[n:]})
+            st.warning(f"Index files don't match: {len(matrix)} embeddings for {len(info)} text chunks. "
+                       f"Not fully searchable: {', '.join(missing) or 'none'}")
+        return matrix[:n], texts[:n], info[:n]
     chunks, metas = [], []
     for name in sorted(os.listdir("books")) if os.path.isdir("books") else []:
         if not name.lower().endswith(".pdf"):
@@ -287,7 +293,7 @@ if query:
         try:
             reply = answer(query, depth, modes, selected_book, strict, slot)
         except Exception as e:
-            slot.error(f"Could not answer: {e}. Wait a minute and ask again.")
+            slot.error(f"Could not answer: {e}")
             st.stop()
     st.session_state.messages.append(reply)
     st.rerun()
